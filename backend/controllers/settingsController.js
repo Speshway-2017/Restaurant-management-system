@@ -1,6 +1,5 @@
-const fs = require('fs');
-const path = require('path');
 const Settings = require('../models/Settings');
+const { ensureCloudinaryUrl } = require('../utils/cloudinary');
 
 const getSettings = async (req, res) => {
   try {
@@ -54,29 +53,9 @@ const updateSettings = async (req, res) => {
 
     let logoVal = updateData.logoUrl || updateData.logo || updateData.brandLogo;
 
-    // Server-side hardening: Convert base64 data URI to a persistent file on disk if sent directly
-    if (logoVal && typeof logoVal === 'string' && logoVal.startsWith('data:image/')) {
-      try {
-        let ext = 'png';
-        const matches = logoVal.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
-        let base64Data = logoVal;
-        if (matches) {
-          ext = matches[1] === 'jpeg' ? 'jpg' : matches[1];
-          base64Data = matches[2];
-        } else {
-          base64Data = logoVal.split(';base64,')[1];
-        }
-        const uploadsDir = path.join(__dirname, '..', 'uploads');
-        if (!fs.existsSync(uploadsDir)) {
-          fs.mkdirSync(uploadsDir, { recursive: true });
-        }
-        const fileName = `brand_logo_${Date.now()}.${ext}`;
-        const filePath = path.join(uploadsDir, fileName);
-        fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-        logoVal = `/uploads/${fileName}`;
-      } catch (fileErr) {
-        console.error('Error writing base64 logo to disk:', fileErr.message);
-      }
+    // Upload base64 data URI logo to Cloudinary
+    if (logoVal && typeof logoVal === 'string' && logoVal.startsWith('data:')) {
+      logoVal = await ensureCloudinaryUrl(logoVal, 'flavora_resto/branding');
     }
 
     if (logoVal) {
@@ -85,64 +64,30 @@ const updateSettings = async (req, res) => {
       updateData.brandLogo = logoVal;
     }
 
-    // Convert base64 data URIs in gallery array items to persistent disk files
+    // Upload base64 data URIs in gallery array items to Cloudinary
     if (updateData.gallery && Array.isArray(updateData.gallery)) {
-      const uploadsDir = path.join(__dirname, '..', 'uploads');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-      updateData.gallery = updateData.gallery.map((item, idx) => {
-        if (item && item.src && typeof item.src === 'string' && item.src.startsWith('data:image/')) {
-          try {
-            let ext = 'png';
-            const matches = item.src.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
-            let base64Data = item.src;
-            if (matches) {
-              ext = matches[1] === 'jpeg' ? 'jpg' : matches[1];
-              base64Data = matches[2];
-            } else {
-              base64Data = item.src.split(';base64,')[1];
-            }
-            const fileName = `gallery_${Date.now()}_${idx}.${ext}`;
-            const filePath = path.join(uploadsDir, fileName);
-            fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-            return { ...item, src: `/uploads/${fileName}` };
-          } catch (fileErr) {
-            console.error('Error writing base64 gallery image to disk:', fileErr.message);
+      updateData.gallery = await Promise.all(
+        updateData.gallery.map(async (item) => {
+          if (item && item.src && typeof item.src === 'string' && item.src.startsWith('data:')) {
+            const url = await ensureCloudinaryUrl(item.src, 'flavora_resto/gallery');
+            return { ...item, src: url };
           }
-        }
-        return item;
-      });
+          return item;
+        })
+      );
     }
 
-    // Convert base64 data URIs in blogs array items to persistent disk files
+    // Upload base64 data URIs in blogs array items to Cloudinary
     if (updateData.blogs && Array.isArray(updateData.blogs)) {
-      const uploadsDir = path.join(__dirname, '..', 'uploads');
-      if (!fs.existsSync(uploadsDir)) {
-        fs.mkdirSync(uploadsDir, { recursive: true });
-      }
-      updateData.blogs = updateData.blogs.map((blog, idx) => {
-        if (blog && blog.image && typeof blog.image === 'string' && blog.image.startsWith('data:image/')) {
-          try {
-            let ext = 'png';
-            const matches = blog.image.match(/^data:image\/([a-zA-Z0-9]+);base64,(.+)$/);
-            let base64Data = blog.image;
-            if (matches) {
-              ext = matches[1] === 'jpeg' ? 'jpg' : matches[1];
-              base64Data = matches[2];
-            } else {
-              base64Data = blog.image.split(';base64,')[1];
-            }
-            const fileName = `blog_${Date.now()}_${idx}.${ext}`;
-            const filePath = path.join(uploadsDir, fileName);
-            fs.writeFileSync(filePath, Buffer.from(base64Data, 'base64'));
-            return { ...blog, image: `/uploads/${fileName}` };
-          } catch (fileErr) {
-            console.error('Error writing base64 blog image to disk:', fileErr.message);
+      updateData.blogs = await Promise.all(
+        updateData.blogs.map(async (blog) => {
+          if (blog && blog.image && typeof blog.image === 'string' && blog.image.startsWith('data:')) {
+            const url = await ensureCloudinaryUrl(blog.image, 'flavora_resto/blogs');
+            return { ...blog, image: url };
           }
-        }
-        return blog;
-      });
+          return blog;
+        })
+      );
     }
 
     if (!settings) {

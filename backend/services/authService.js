@@ -244,15 +244,24 @@ class AuthService {
     const user = await User.findById(userId);
     if (!user) throw new Error('User not found');
 
+    const { ensureCloudinaryUrl } = require('../utils/cloudinary');
+    const payload = { ...data };
+    if (payload.avatarUrl) {
+      payload.avatarUrl = await ensureCloudinaryUrl(payload.avatarUrl, 'flavora_resto/avatars');
+    }
+    if (payload.documentUrl) {
+      payload.documentUrl = await ensureCloudinaryUrl(payload.documentUrl, 'flavora_resto/documents');
+    }
+
     const allowed = ['name', 'phone', 'branch', 'avatarUrl', 'department', 'joinedDate', 'documentUrl', 'managerSettings', 'scheduledShift', 'status', 'checkInTime', 'checkOutTime', 'hoursLogged', 'attendanceStatus'];
     allowed.forEach(field => {
-      if (data[field] !== undefined) {
-        user[field] = data[field];
+      if (payload[field] !== undefined) {
+        user[field] = payload[field];
       }
     });
 
-    if (data.password && String(data.password).length >= 6) {
-      user.password = String(data.password);
+    if (payload.password && String(payload.password).length >= 6) {
+      user.password = String(payload.password);
     }
 
     await user.save();

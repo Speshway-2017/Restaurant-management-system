@@ -146,6 +146,14 @@ const createStaff = async (req, res) => {
         data.createdBy = req.user._id;
       }
     }
+    const { ensureCloudinaryUrl } = require('../utils/cloudinary');
+    if (data.avatarUrl) {
+      data.avatarUrl = await ensureCloudinaryUrl(data.avatarUrl, 'flavora_resto/avatars');
+    }
+    if (data.documentUrl) {
+      data.documentUrl = await ensureCloudinaryUrl(data.documentUrl, 'flavora_resto/documents');
+    }
+
     const member = await User.create(data);
     res.status(201).json(member);
   } catch (error) {
@@ -194,6 +202,14 @@ const updateStaff = async (req, res) => {
 
     if (!req.body.password || !String(req.body.password).trim()) {
       delete req.body.password;
+    }
+
+    const { ensureCloudinaryUrl } = require('../utils/cloudinary');
+    if (req.body.avatarUrl) {
+      req.body.avatarUrl = await ensureCloudinaryUrl(req.body.avatarUrl, 'flavora_resto/avatars');
+    }
+    if (req.body.documentUrl) {
+      req.body.documentUrl = await ensureCloudinaryUrl(req.body.documentUrl, 'flavora_resto/documents');
     }
 
     Object.assign(member, req.body);
