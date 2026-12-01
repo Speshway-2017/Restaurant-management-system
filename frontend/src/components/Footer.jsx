@@ -234,6 +234,11 @@ export default function Footer({ setActivePage, onOpenBookTable }) {
           <div className="copyright-text">
             © 2026 {brandName}. All rights reserved.
           </div>
+          <div className="bottom-policy-links">
+            <button onClick={() => handleNavClick('terms')}>Terms &amp; Conditions</button>
+            <button onClick={() => handleNavClick('privacy')}>Privacy Policy</button>
+            <button onClick={() => handleNavClick('delete-account')}>Delete Account</button>
+          </div>
         </div>
       </div>
     </footer>

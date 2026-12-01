@@ -17,6 +17,9 @@ import LoginPage from './pages/LoginPage';
 import GalleryPage from './pages/GalleryPage';
 import MenuPage from './pages/MenuPage';
 import OffersPage from './pages/OffersPage';
+import TermsConditionsPage from './pages/TermsConditionsPage';
+import PrivacyPolicyPage from './pages/PrivacyPolicyPage';
+import DeleteAccountPage from './pages/DeleteAccountPage';
 import AdminLayout from './components/admin/AdminLayout';
 import ManagerLayout from './components/manager/ManagerLayout';
 import ChefLayout from './components/chef/ChefLayout';
@@ -86,6 +89,9 @@ const getPageFromPath = (pathname, search) => {
   if (path.includes('/security')) return 'security';
   if (path.includes('/blogs')) return 'blogs';
   if (path.includes('/contact')) return 'contact';
+  if (path.includes('/terms')) return 'terms';
+  if (path.includes('/privacy')) return 'privacy';
+  if (path.includes('/delete-account')) return 'delete-account';
 
   // Protected staff dashboards (require authentication)
   if (path.includes('/receptionist')) {
@@ -194,6 +200,12 @@ export default function App() {
       window.history.pushState({}, '', '/waiter/dashboard');
     } else if (authorizedPage === 'login') {
       window.history.pushState({}, '', '/login');
+    } else if (authorizedPage === 'terms') {
+      window.history.pushState({}, '', '/terms');
+    } else if (authorizedPage === 'privacy') {
+      window.history.pushState({}, '', '/privacy');
+    } else if (authorizedPage === 'delete-account') {
+      window.history.pushState({}, '', '/delete-account');
     }
   };
 
@@ -259,6 +271,12 @@ export default function App() {
         return <BlogsPage setActivePage={setActivePage} />;
       case 'contact':
         return <ContactUsPage onOpenDemoModal={() => setDemoModalOpen(true)} />;
+      case 'terms':
+        return <TermsConditionsPage setActivePage={setActivePage} />;
+      case 'privacy':
+        return <PrivacyPolicyPage setActivePage={setActivePage} />;
+      case 'delete-account':
+        return <DeleteAccountPage setActivePage={setActivePage} />;
       case 'login':
         return <LoginPage setActivePage={setActivePage} />;
       case 'admin':
