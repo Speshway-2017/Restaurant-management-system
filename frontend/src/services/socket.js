@@ -1,4 +1,5 @@
 import { io } from 'socket.io-client';
+import { getAuthToken } from './api';
 
 let socket = null;
 
@@ -26,8 +27,7 @@ export const getSocket = () => {
       withCredentials: true,
       auth: (cb) => {
         try {
-          const token = sessionStorage.getItem('flavora_auth_token') || localStorage.getItem('flavora_auth_token') || '';
-          cb({ token });
+          cb({ token: getAuthToken() || '' });
         } catch (e) {
           cb({ token: '' });
         }

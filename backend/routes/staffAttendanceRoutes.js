@@ -1,6 +1,8 @@
 const express = require('express');
+const { z } = require('zod');
 const router = express.Router();
 const { protect, requireRole } = require('../middleware/authMiddleware');
+const { validate } = require('../middleware/validate');
 const {
   checkIn,
   checkOut,
@@ -10,10 +12,15 @@ const {
   triggerAutoCheckout
 } = require('../controllers/staffAttendanceController');
 
-router.post('/in', protect, checkIn);
-router.post('/check-in', protect, checkIn);
-router.post('/out', protect, checkOut);
-router.post('/check-out', protect, checkOut);
+const attendanceBodySchema = z.object({
+  notes: z.string().trim().max(300).optional(),
+  branch: z.string().trim().max(120).optional()
+}).strict();
+
+router.post('/in', protect, validate({ body: attendanceBodySchema }), checkIn);
+router.post('/check-in', protect, validate({ body: attendanceBodySchema }), checkIn);
+router.post('/out', protect, validate({ body: attendanceBodySchema }), checkOut);
+router.post('/check-out', protect, validate({ body: attendanceBodySchema }), checkOut);
 router.post('/trigger-auto-checkout', protect, requireRole('Admin', 'Manager', 'Resto Manager'), triggerAutoCheckout);
 router.get('/current', protect, requireRole('Admin', 'Manager', 'Resto Manager', 'Chef', 'Head Chef', 'Waiter', 'Receptionist'), getCurrentAvailability);
 router.get('/history', protect, requireRole('Admin', 'Manager', 'Resto Manager', 'Chef', 'Head Chef', 'Waiter', 'Receptionist'), getAttendanceHistory);

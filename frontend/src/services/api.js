@@ -13,6 +13,19 @@ const getApiBaseUrl = () => {
 
 const API_BASE = getApiBaseUrl();
 
+// Access token kept strictly in memory (never localStorage)
+let inMemoryAccessToken = '';
+
+export const setAuthToken = (token) => {
+  inMemoryAccessToken = token ? String(token) : '';
+};
+
+export const getAuthToken = () => inMemoryAccessToken;
+
+export const clearAuthToken = () => {
+  inMemoryAccessToken = '';
+};
+
 export const getQrImageUrl = (data, size = 360) => {
   const base = API_BASE.startsWith('/') && typeof window !== 'undefined'
     ? `${window.location.origin}${API_BASE}`
@@ -20,13 +33,43 @@ export const getQrImageUrl = (data, size = 360) => {
   return `${base}/tables/qr-image?size=${size}&data=${encodeURIComponent(data || '')}`;
 };
 
+let refreshPromise = null;
+
+const refreshAccessToken = async () => {
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' }
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Refresh failed');
+        const json = await res.json();
+        const payload = json.data || json;
+        const newToken = payload?.token;
+        if (!newToken) throw new Error('No token returned');
+        setAuthToken(newToken);
+        return newToken;
+      })
+      .catch((err) => {
+        clearAuthToken();
+        throw err;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+};
+
 const request = async (endpoint, options = {}) => {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {})
   };
 
-  const token = sessionStorage.getItem('flavora_auth_token') || localStorage.getItem('flavora_auth_token');
+  const token = getAuthToken();
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
@@ -34,8 +77,30 @@ const request = async (endpoint, options = {}) => {
   try {
     const response = await fetch(`${API_BASE}${endpoint}`, {
       ...options,
+      credentials: 'include',
       headers
     });
+
+    if (
+      response.status === 401 &&
+      !options._retried &&
+      !endpoint.includes('/auth/refresh') &&
+      !endpoint.includes('/auth/login')
+    ) {
+      try {
+        const freshToken = await refreshAccessToken();
+        return await request(endpoint, {
+          ...options,
+          _retried: true,
+          headers: {
+            ...(options.headers || {}),
+            Authorization: `Bearer ${freshToken}`
+          }
+        });
+      } catch (_) {
+        // Fall through to normal 401 error
+      }
+    }
 
     let data;
     const contentType = response.headers.get('content-type');
@@ -61,10 +126,24 @@ const request = async (endpoint, options = {}) => {
 
 export const api = {
   // Auth API
-  login: (email, password) => request('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password })
-  }),
+  login: async (email, password, extra = {}) => {
+    const res = await request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, ...extra })
+    });
+    if (res && res.token) {
+      setAuthToken(res.token);
+    }
+    return res;
+  },
+  refreshSession: refreshAccessToken,
+  logout: async () => {
+    try {
+      await request('/auth/logout', { method: 'POST' });
+    } finally {
+      clearAuthToken();
+    }
+  },
   forgotPassword: (email) => request('/auth/forgot-password', {
     method: 'POST',
     body: JSON.stringify({ email })
@@ -281,11 +360,23 @@ export const api = {
   getSettings: () => request('/settings'),
   updateSettings: (data) => request('/settings', { method: 'PUT', body: JSON.stringify(data) }),
 
-  // Upload API (Cloudinary)
-  uploadImage: (fileDataUrl, folder = 'flavora_resto') => request('/upload', {
-    method: 'POST',
-    body: JSON.stringify({ file: fileDataUrl, folder })
-  }),
+  // Upload API (Cloudinary multipart upload)
+  uploadImage: async (fileOrDataUrl) => {
+    const formData = new FormData();
+    if (fileOrDataUrl instanceof File || fileOrDataUrl instanceof Blob) {
+      formData.append('file', fileOrDataUrl);
+    } else if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
+      const resp = await fetch(fileOrDataUrl);
+      const blob = await resp.blob();
+      formData.append('file', blob, 'upload.png');
+    } else {
+      throw new Error('Only image File/Blob uploads are supported');
+    }
+    return request('/upload', {
+      method: 'POST',
+      body: formData
+    });
+  },
 
   // Table QR & Management API
   getTables: () => request('/tables'),

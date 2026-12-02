@@ -4,7 +4,7 @@ import Footer from './components/Footer';
 import DemoModal from './components/DemoModal';
 import BookTableModal from './components/BookTableModal';
 import { useRestaurantBranding } from './context/RestaurantBrandingContext';
-import { api } from './services/api';
+import { api, getAuthToken, clearAuthToken } from './services/api';
 
 import HomePage from './pages/HomePage';
 import AboutUsPage from './pages/AboutUsPage';
@@ -27,10 +27,10 @@ import WaiterLayout from './components/waiter/WaiterLayout';
 import ReceptionistLayout from './components/receptionist/ReceptionistLayout';
 
 const getAuthState = () => {
-  const token = sessionStorage.getItem('flavora_auth_token') || localStorage.getItem('flavora_auth_token');
+  const token = getAuthToken();
   const loggedInFlag = sessionStorage.getItem('flavora_logged_in') === 'true' || localStorage.getItem('flavora_logged_in') === 'true';
   const role = (sessionStorage.getItem('flavora_user_role') || localStorage.getItem('flavora_user_role') || '').toLowerCase().trim();
-  const isAuthenticated = Boolean(loggedInFlag && token && role);
+  const isAuthenticated = Boolean(loggedInFlag && role);
   return { isAuthenticated, token, role };
 };
 
@@ -128,10 +128,10 @@ export default function App() {
     return () => window.removeEventListener('flavora_open_book_table', handleOpenBookTable);
   }, []);
 
-  // Validate existing auth session/token with backend on app startup/refresh
+  // Validate existing auth session via httpOnly refresh cookie + /auth/me on app startup/refresh
   useEffect(() => {
-    const { isAuthenticated, token } = getAuthState();
-    if (isAuthenticated && token) {
+    const { isAuthenticated } = getAuthState();
+    if (isAuthenticated) {
       api.getMe()
         .then((res) => {
           const userObj = res.user || res;
@@ -158,8 +158,8 @@ export default function App() {
           }
         })
         .catch(() => {
+          clearAuthToken();
           sessionStorage.clear();
-          localStorage.removeItem('flavora_auth_token');
           localStorage.removeItem('flavora_logged_in');
           localStorage.removeItem('flavora_user_role');
           localStorage.removeItem('flavora_user_data');

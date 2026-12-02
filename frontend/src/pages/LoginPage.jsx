@@ -4,7 +4,7 @@ import {
   Phone, Utensils, ChefHat, LayoutGrid, BarChart3, Building2, Mail,
   ShieldCheck, PieChart, Headset, CheckCircle2, X, Table2, UtensilsCrossed, Sparkles, Leaf, AlertCircle
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, setAuthToken } from '../services/api';
 import AnimatedInput from '../components/AnimatedInput';
 import { useRestaurantBranding } from '../context/RestaurantBrandingContext';
 
@@ -160,14 +160,13 @@ export default function LoginPage({ setActivePage }) {
         localStorage.removeItem('flavora_profile_receptionist');
         localStorage.removeItem('flavora_profile_admin');
 
-        // Save session credentials for the exact newly authenticated user
-        sessionStorage.setItem('flavora_auth_token', token);
+        // Keep access token strictly in memory; store non-sensitive UI metadata only
+        setAuthToken(token);
         sessionStorage.setItem('flavora_logged_in', 'true');
         sessionStorage.setItem('flavora_user_role', normRole);
         sessionStorage.setItem('flavora_user_data', JSON.stringify(userObj));
 
         if (rememberMe) {
-          localStorage.setItem('flavora_auth_token', token);
           localStorage.setItem('flavora_logged_in', 'true');
           localStorage.setItem('flavora_user_role', normRole);
           localStorage.setItem('flavora_user_data', JSON.stringify(userObj));

@@ -1,4 +1,7 @@
-const { ZodError } = require('zod');
+const { z, ZodError } = require('zod');
+
+const objectIdSchema = z.string().regex(/^[0-9a-fA-F]{24}$/, 'Invalid ObjectId');
+const objectIdParam = z.object({ id: objectIdSchema }).strict();
 
 const validate = (schemas = {}) => (req, res, next) => {
   try {
@@ -24,4 +27,4 @@ const validate = (schemas = {}) => (req, res, next) => {
   }
 };
 
-module.exports = { validate };
+module.exports = { validate, objectIdSchema, objectIdParam };

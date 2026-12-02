@@ -11,6 +11,7 @@ connectDB();
 const http = require('http');
 const { initSocket } = require('./socket');
 const { initAutoCheckoutJob } = require('./services/autoCheckoutService');
+const orderService = require('./services/orderService');
 
 const PORT = process.env.PORT || 5000;
 const server = http.createServer(app);
@@ -20,6 +21,13 @@ initSocket(server);
 
 // Initialize Midnight IST Attendance Auto Checkout Job
 initAutoCheckoutJob();
+
+// Schedule unpaid order expiration check every 5 minutes
+setInterval(() => {
+  orderService.expireUnpaidOrders().catch((err) => {
+    console.warn('Unpaid order expiry job warning:', err.message);
+  });
+}, 5 * 60 * 1000).unref();
 
 server.listen(PORT, () => {
   console.log(`🚀 Backend running with Socket.io on port ${PORT}`);

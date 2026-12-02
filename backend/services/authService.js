@@ -79,8 +79,13 @@ class AuthService {
       }
     }
 
-    // Enforce TOTP 2FA when enabled on Admin/Manager account
-    if (user.totpEnabled && (userRoleNormalized === 'admin' || userRoleNormalized.includes('manager'))) {
+    // Enforce TOTP 2FA on Admin & Manager logins (not optional)
+    if (userRoleNormalized === 'admin' || userRoleNormalized.includes('manager')) {
+      if (!user.totpEnabled || !user.totpSecretEnc) {
+        const err = new Error('Two-factor authentication must be enabled for Admin/Manager accounts.');
+        err.statusCode = 403;
+        throw err;
+      }
       if (!options.totpCode) {
         const err = new Error('Two-factor authentication code is required');
         err.statusCode = 401;

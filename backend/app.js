@@ -76,8 +76,7 @@ app.use(rateLimit({
 const { handlePaymentWebhook } = require('./controllers/paymentWebhookController');
 app.post('/api/webhooks/payment', express.raw({ type: 'application/json', limit: '100kb' }), handlePaymentWebhook);
 
-// Upload route accepts up to 10mb base64 payloads; all other JSON routes limited to 100kb
-app.use('/api/upload', express.json({ limit: '10mb' }));
+// All JSON routes strictly limited to 100kb (uploads use multipart/form-data via multer)
 app.use(express.json({ limit: '100kb' }));
 app.use(express.urlencoded({ limit: '100kb', extended: true }));
 

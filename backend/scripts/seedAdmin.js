@@ -1,6 +1,7 @@
 const { validateEnv } = require('../config/env');
 const connectDB = require('../config/db');
 const User = require('../models/User');
+const { generateTotpSetup, encryptSecret } = require('../utils/totp');
 
 const seedAdmin = async () => {
   validateEnv();
@@ -20,16 +21,23 @@ const seedAdmin = async () => {
     process.exit(0);
   }
 
+  const { otpauthUrl } = generateTotpSetup(email);
+  const secretMatch = otpauthUrl.match(/secret=([A-Z2-7]+)/i);
+  const secret = secretMatch ? secretMatch[1] : '';
+
   await User.create({
     name,
     email,
     password,
     role: 'Admin',
     empId: 'RMSAD-01',
-    status: 'Active'
+    status: 'Active',
+    totpSecretEnc: encryptSecret(secret),
+    totpEnabled: true
   });
 
   console.log(`Seeded Admin user: ${email}`);
+  console.log(`2FA Enrollment URI (scan in Authenticator app, shown once): ${otpauthUrl}`);
   process.exit(0);
 };
 

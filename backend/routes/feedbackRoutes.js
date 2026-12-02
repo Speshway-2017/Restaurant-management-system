@@ -3,7 +3,7 @@ const router = express.Router();
 const { z } = require('zod');
 const { protect, requireRole } = require('../middleware/authMiddleware');
 const { publicWriteLimiter } = require('../middleware/rateLimiters');
-const { validate } = require('../middleware/validate');
+const { validate, objectIdParam } = require('../middleware/validate');
 const {
   submitFeedback,
   getFeedbackList,
@@ -25,7 +25,7 @@ const submitFeedbackSchema = z.object({
 router.post('/', publicWriteLimiter, validate({ body: submitFeedbackSchema }), submitFeedback);
 router.get('/public', getPublicFeedback);
 router.get('/', protect, requireRole('Admin', 'Manager', 'Resto Manager'), getFeedbackList);
-router.patch('/:id/toggle-landing', protect, requireRole('Admin', 'Manager', 'Resto Manager'), toggleLandingDisplay);
-router.delete('/:id', protect, requireRole('Admin', 'Manager', 'Resto Manager'), deleteFeedback);
+router.patch('/:id/toggle-landing', protect, requireRole('Admin', 'Manager', 'Resto Manager'), validate({ params: objectIdParam }), toggleLandingDisplay);
+router.delete('/:id', protect, requireRole('Admin', 'Manager', 'Resto Manager'), validate({ params: objectIdParam }), deleteFeedback);
 
 module.exports = router;
