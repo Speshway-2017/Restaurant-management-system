@@ -113,7 +113,11 @@ class AuthProvider with ChangeNotifier {
             return false;
           }
 
+          final refreshToken = res['refreshToken']?.toString() ?? (res['data'] is Map ? (res['data'] as Map)['refreshToken']?.toString() : null);
           await StorageService.saveToken(token);
+          if (refreshToken != null && refreshToken.isNotEmpty) {
+            await StorageService.saveRefreshToken(refreshToken);
+          }
           await StorageService.saveUser(userObj);
           await StorageService.clearGuestMode();
 

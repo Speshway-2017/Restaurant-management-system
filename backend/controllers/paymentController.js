@@ -1,4 +1,5 @@
 const paymentService = require('../services/paymentService');
+const { recordAudit } = require('../utils/audit');
 
 const getSummary = async (req, res) => {
   try {
@@ -23,6 +24,12 @@ const updateRefundStatus = async (req, res) => {
     const { id } = req.params;
     const { action } = req.body;
     const updatedRefund = await paymentService.updateRefundStatus(id, action);
+    await recordAudit(req, {
+      action: 'REFUND_UPDATED',
+      resource: 'Refund',
+      resourceId: id,
+      details: { action }
+    });
     res.json({ success: true, data: updatedRefund });
   } catch (error) {
     console.error('Error updating refund status:', error);

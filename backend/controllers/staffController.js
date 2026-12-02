@@ -1,4 +1,5 @@
 const User = require('../models/User');
+const { recordAudit } = require('../utils/audit');
 
 const getStaff = async (req, res) => {
   try {
@@ -155,6 +156,7 @@ const createStaff = async (req, res) => {
     }
 
     const member = await User.create(data);
+    await recordAudit(req, { action: 'STAFF_CREATED', resource: 'User', resourceId: member._id.toString(), details: { role: member.role, empId: member.empId } });
     res.status(201).json(member);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -214,6 +216,7 @@ const updateStaff = async (req, res) => {
 
     Object.assign(member, req.body);
     await member.save();
+    await recordAudit(req, { action: 'STAFF_UPDATED', resource: 'User', resourceId: member._id.toString(), details: { role: member.role, status: member.status } });
 
     const obj = member.toObject();
     obj.id = obj._id;
@@ -227,6 +230,7 @@ const updateStaff = async (req, res) => {
 const deleteStaff = async (req, res) => {
   try {
     await User.findByIdAndDelete(req.params.id);
+    await recordAudit(req, { action: 'STAFF_DELETED', resource: 'User', resourceId: req.params.id });
     res.json({ message: 'Staff member removed successfully' });
   } catch (error) {
     res.status(500).json({ message: error.message });

@@ -1,5 +1,6 @@
 const Settings = require('../models/Settings');
 const { ensureCloudinaryUrl } = require('../utils/cloudinary');
+const { recordAudit } = require('../utils/audit');
 
 const getSettings = async (req, res) => {
   try {
@@ -139,6 +140,8 @@ const updateSettings = async (req, res) => {
     obj.logoUrl = finalLogo;
     obj.logo = finalLogo;
     obj.brandLogo = finalLogo;
+
+    await recordAudit(req, { action: 'SETTINGS_UPDATED', resource: 'Settings', resourceId: settings._id.toString() });
 
     res.json(obj);
   } catch (error) {

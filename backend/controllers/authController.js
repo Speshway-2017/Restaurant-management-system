@@ -1,17 +1,87 @@
 const authService = require('../services/authService');
 const { successResponse, errorResponse } = require('../utils/apiResponse');
 
+const { recordAudit } = require('../utils/audit');
+
+const setRefreshCookie = (res, refreshToken) => {
+  res.cookie('flavora_refresh_token', refreshToken, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === 'production',
+    sameSite: 'strict',
+    path: '/api/auth',
+    maxAge: 7 * 24 * 60 * 60 * 1000
+  });
+};
+
 const loginUser = async (req, res) => {
   try {
-    const { email, password, requiredRole, client, app } = req.body;
+    const { email, password, requiredRole, client, app, totpCode } = req.body;
     const clientTarget = client || app || req.headers['x-app-target'] || req.headers['x-client-target'];
     const roleRequirement = requiredRole || (clientTarget === 'waiter_mobile' || app === 'waiter' ? 'waiter' : null);
 
-    const result = await authService.login(email, password, { requiredRole: roleRequirement, clientTarget });
+    const result = await authService.login(email, password, { requiredRole: roleRequirement, clientTarget, totpCode });
+    if (result.refreshToken) {
+      setRefreshCookie(res, result.refreshToken);
+    }
     return successResponse(res, result, 'Login successful');
   } catch (error) {
     const statusCode = error.statusCode || 401;
     return errorResponse(res, error.message || 'Invalid email or password', statusCode);
+  }
+};
+
+const refreshToken = async (req, res) => {
+  try {
+    const rawRefresh = req.cookies?.flavora_refresh_token || req.body?.refreshToken;
+    const result = await authService.refreshSession(rawRefresh);
+    setRefreshCookie(res, result.refreshToken);
+    return successResponse(res, result, 'Session refreshed');
+  } catch (error) {
+    return errorResponse(res, error.message || 'Invalid refresh token', error.statusCode || 401);
+  }
+};
+
+const logoutUser = async (req, res) => {
+  try {
+    if (req.user) {
+      await authService.logoutAll(req.user._id);
+    }
+    res.clearCookie('flavora_refresh_token', { path: '/api/auth' });
+    return successResponse(res, null, 'Logged out successfully');
+  } catch (error) {
+    return errorResponse(res, error.message, 500);
+  }
+};
+
+const changePassword = async (req, res) => {
+  try {
+    const { currentPassword, newPassword } = req.body;
+    const result = await authService.changePassword(req.user._id, currentPassword, newPassword);
+    res.clearCookie('flavora_refresh_token', { path: '/api/auth' });
+    await recordAudit(req, { action: 'PASSWORD_CHANGED', resource: 'User', resourceId: req.user._id.toString() });
+    return successResponse(res, result, result.message);
+  } catch (error) {
+    return errorResponse(res, error.message, error.statusCode || 400);
+  }
+};
+
+const setup2FA = async (req, res) => {
+  try {
+    const result = await authService.setupTotp(req.user._id);
+    await recordAudit(req, { action: '2FA_SETUP_INITIATED', resource: 'User', resourceId: req.user._id.toString() });
+    return successResponse(res, result, '2FA setup initiated');
+  } catch (error) {
+    return errorResponse(res, error.message, 400);
+  }
+};
+
+const enable2FA = async (req, res) => {
+  try {
+    const result = await authService.enableTotp(req.user._id, req.body?.code);
+    await recordAudit(req, { action: '2FA_ENABLED', resource: 'User', resourceId: req.user._id.toString() });
+    return successResponse(res, result, '2FA enabled successfully');
+  } catch (error) {
+    return errorResponse(res, error.message, error.statusCode || 400);
   }
 };
 
@@ -209,6 +279,11 @@ const resetPassword = async (req, res) => {
 
 module.exports = {
   loginUser,
+  refreshToken,
+  logoutUser,
+  changePassword,
+  setup2FA,
+  enable2FA,
   getMe,
   updateMe,
   getManagerSettings,

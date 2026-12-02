@@ -1,13 +1,40 @@
+const crypto = require('crypto');
 const express = require('express');
 const cors = require('cors');
+const helmet = require('helmet');
+const hpp = require('hpp');
+const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
+const pinoHttp = require('pino-http');
 const path = require('path');
+const logger = require('./utils/logger');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
 app.disable('x-powered-by');
 
+// Request ID + structured redacted logging
+app.use((req, res, next) => {
+  req.requestId = crypto.randomUUID();
+  res.setHeader('X-Request-Id', req.requestId);
+  next();
+});
+app.use(pinoHttp({ logger, genReqId: (req) => req.requestId }));
+
 // Trust reverse proxy (Nginx, Cloudflare, AWS ALB)
 app.set('trust proxy', 1);
+
+// Security Headers (Helmet + strict CSP)
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'https://res.cloudinary.com'],
+      scriptSrc: ["'self'"],
+      connectSrc: ["'self'", 'https://api.cloudinary.com', 'https://restaurant.speshway.site']
+    }
+  }
+}));
 
 const isAllowedOrigin = (origin) => {
   if (!origin) return true;
@@ -30,17 +57,29 @@ app.use(cors({
     return callback(new Error('CORS not allowed'));
   },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'X-Session-Token'],
   credentials: true
 }));
 app.options('*', cors());
+app.use(cookieParser());
+app.use(hpp());
+
+// Global rate limit
+app.use(rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 1000,
+  standardHeaders: true,
+  legacyHeaders: false
+}));
 
 // Raw-body payment webhook MUST be mounted before express.json()
 const { handlePaymentWebhook } = require('./controllers/paymentWebhookController');
 app.post('/api/webhooks/payment', express.raw({ type: 'application/json', limit: '100kb' }), handlePaymentWebhook);
 
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ limit: '10mb', extended: true }));
+// Upload route accepts up to 10mb base64 payloads; all other JSON routes limited to 100kb
+app.use('/api/upload', express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '100kb' }));
+app.use(express.urlencoded({ limit: '100kb', extended: true }));
 
 // Serve static uploads
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));

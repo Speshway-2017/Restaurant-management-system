@@ -2,6 +2,8 @@ const crypto = require('crypto');
 const nodemailer = require('nodemailer');
 const userRepository = require('../repositories/userRepository');
 const generateToken = require('../utils/generateToken');
+const { generateRefreshToken, hashRefreshToken } = generateToken;
+const { encryptSecret, generateTotpSetup, verifyTotpWithReplayCheck } = require('../utils/totp');
 const User = require('../models/User');
 
 const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
@@ -46,7 +48,7 @@ class AuthService {
 
     const cleanEmail = String(email).trim().toLowerCase();
 
-    const user = await User.findOne({ email: cleanEmail }).select('+password');
+    const user = await User.findOne({ email: cleanEmail }).select('+password +totpSecretEnc +lastTotpStep +refreshTokenHash');
     if (!user) {
       throw new Error('Invalid email or password');
     }
@@ -77,7 +79,26 @@ class AuthService {
       }
     }
 
+    // Enforce TOTP 2FA when enabled on Admin/Manager account
+    if (user.totpEnabled && (userRoleNormalized === 'admin' || userRoleNormalized.includes('manager'))) {
+      if (!options.totpCode) {
+        const err = new Error('Two-factor authentication code is required');
+        err.statusCode = 401;
+        throw err;
+      }
+      const totpRes = verifyTotpWithReplayCheck(options.totpCode, user.totpSecretEnc, user.lastTotpStep ?? -1);
+      if (!totpRes.valid) {
+        const err = new Error(totpRes.replayed ? 'TOTP code already used. Wait for the next 30s code.' : 'Invalid two-factor authentication code');
+        err.statusCode = 401;
+        throw err;
+      }
+      user.lastTotpStep = totpRes.step;
+    }
+
     const token = generateToken(user._id, user.role, user.tokenVersion || 0);
+    const refreshToken = generateRefreshToken();
+    user.refreshTokenHash = hashRefreshToken(refreshToken);
+    await user.save();
 
     const userPayload = {
       _id: user._id,
@@ -98,14 +119,104 @@ class AuthService {
       attendanceStatus: user.attendanceStatus || 'Offline',
       avatarUrl: user.avatarUrl || '',
       assignedTables: user.assignedTables || [],
-      managerSettings: user.managerSettings || {}
+      managerSettings: user.managerSettings || {},
+      totpEnabled: Boolean(user.totpEnabled)
     };
 
     return {
       token,
+      refreshToken,
       user: userPayload,
       ...userPayload
     };
+  }
+
+  async refreshSession(rawRefreshToken) {
+    if (!rawRefreshToken || typeof rawRefreshToken !== 'string') {
+      const err = new Error('Refresh token is required');
+      err.statusCode = 401;
+      throw err;
+    }
+    const tokenHash = hashRefreshToken(rawRefreshToken.trim());
+    const user = await User.findOne({ refreshTokenHash: tokenHash }).select('+refreshTokenHash');
+    if (!user) {
+      const err = new Error('Invalid or reused refresh token');
+      err.statusCode = 401;
+      throw err;
+    }
+    if (user.status === 'Blocked' || user.status === 'Suspended') {
+      user.refreshTokenHash = null;
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
+      await user.save();
+      const err = new Error(`Account is ${user.status}`);
+      err.statusCode = 403;
+      throw err;
+    }
+
+    // Rotate refresh token
+    const newRefreshToken = generateRefreshToken();
+    user.refreshTokenHash = hashRefreshToken(newRefreshToken);
+    await user.save();
+
+    const newAccessToken = generateToken(user._id, user.role, user.tokenVersion || 0);
+    return {
+      token: newAccessToken,
+      refreshToken: newRefreshToken
+    };
+  }
+
+  async logoutAll(userId) {
+    const user = await User.findById(userId);
+    if (!user) return;
+    user.refreshTokenHash = null;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+  }
+
+  async changePassword(userId, currentPassword, newPassword) {
+    if (!currentPassword || !newPassword || String(newPassword).length < 8) {
+      throw new Error('Current password and a new password (min 8 characters) are required');
+    }
+    const user = await User.findById(userId).select('+password');
+    if (!user) throw new Error('User not found');
+    const isMatch = await user.matchPassword(currentPassword);
+    if (!isMatch) {
+      const err = new Error('Current password is incorrect');
+      err.statusCode = 401;
+      throw err;
+    }
+    user.password = String(newPassword);
+    user.refreshTokenHash = null;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
+    await user.save();
+    return { message: 'Password changed and all sessions revoked.' };
+  }
+
+  async setupTotp(userId) {
+    const user = await User.findById(userId).select('+totpSecretEnc');
+    if (!user) throw new Error('User not found');
+    const { secret, otpauthUrl } = generateTotpSetup(user.email);
+    user.totpSecretEnc = encryptSecret(secret);
+    user.totpEnabled = false;
+    await user.save();
+    return { secret, otpauthUrl };
+  }
+
+  async enableTotp(userId, code) {
+    const user = await User.findById(userId).select('+totpSecretEnc +lastTotpStep');
+    if (!user || !user.totpSecretEnc) {
+      throw new Error('2FA setup has not been initiated');
+    }
+    const check = verifyTotpWithReplayCheck(code, user.totpSecretEnc, user.lastTotpStep ?? -1);
+    if (!check.valid) {
+      const err = new Error('Invalid 2FA verification code');
+      err.statusCode = 400;
+      throw err;
+    }
+    user.totpEnabled = true;
+    user.lastTotpStep = check.step;
+    await user.save();
+    return { totpEnabled: true };
   }
 
   async forgotPassword(email) {
