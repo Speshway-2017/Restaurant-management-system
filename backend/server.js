@@ -22,12 +22,15 @@ initSocket(server);
 // Initialize Midnight IST Attendance Auto Checkout Job
 initAutoCheckoutJob();
 
-// Schedule unpaid order expiration check every 5 minutes
-setInterval(() => {
-  orderService.expireUnpaidOrders().catch((err) => {
-    console.warn('Unpaid order expiry job warning:', err.message);
-  });
-}, 5 * 60 * 1000).unref();
+// Schedule unpaid order expiration check every 5 minutes (instance 0 in PM2 cluster)
+const instanceId = process.env.NODE_APP_INSTANCE;
+if (!instanceId || instanceId === '0') {
+  setInterval(() => {
+    orderService.expireUnpaidOrders().catch((err) => {
+      console.warn('Unpaid order expiry job warning:', err.message);
+    });
+  }, 5 * 60 * 1000).unref();
+}
 
 server.listen(PORT, () => {
   console.log(`🚀 Backend running with Socket.io on port ${PORT}`);

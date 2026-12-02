@@ -321,8 +321,11 @@ describe('Phase 1B Security & Business Logic', () => {
       expiresAt: new Date(Date.now() - 60000)
     });
 
-    const expiredCount = await orderService.expireUnpaidOrders();
-    expect(expiredCount).toBeGreaterThanOrEqual(1);
+    const [c1, c2] = await Promise.all([
+      orderService.expireUnpaidOrders(),
+      orderService.expireUnpaidOrders()
+    ]);
+    expect(c1 + c2).toBe(1);
 
     const updatedOrd = await Order.findById(ord._id);
     const updatedResv = await Reservation.findById(resv._id);

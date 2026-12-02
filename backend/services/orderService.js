@@ -971,30 +971,40 @@ class OrderService {
   async expireUnpaidOrders(now = new Date()) {
     const Order = require('../models/Order');
     const Reservation = require('../models/Reservation');
-    const expiredOrders = await Order.find({
+    const expiredFilter = {
       paymentStatus: { $ne: 'Paid' },
       payment: { $ne: 'Paid' },
       status: { $nin: ['Cancelled', 'Expired', 'Completed'] },
       expiresAt: { $lte: now }
-    });
+    };
 
-    for (const ord of expiredOrders) {
-      ord.status = 'Expired';
-      await ord.save();
-      if (ord.reservationId) {
+    const candidateIds = await Order.find(expiredFilter).select('_id').lean();
+    let expiredCount = 0;
+
+    for (const candidate of candidateIds) {
+      // Atomically claim each order so concurrent PM2 workers never double-process it
+      const claimed = await Order.findOneAndUpdate(
+        { _id: candidate._id, ...expiredFilter },
+        { $set: { status: 'Expired' } },
+        { new: true }
+      );
+      if (!claimed) continue;
+
+      expiredCount += 1;
+      if (claimed.reservationId) {
         await Reservation.updateOne(
-          { _id: ord.reservationId, status: { $in: ['Pending', 'Confirmed', 'Checked_In', 'Seated'] } },
+          { _id: claimed.reservationId, status: { $in: ['Pending', 'Confirmed', 'Checked_In', 'Seated'] } },
           { $set: { status: 'Cancelled' } }
         );
       }
-      if (ord.table) {
+      if (claimed.table) {
         await Table.updateOne(
-          { number: ord.table, status: { $in: ['Occupied', 'Reserved'] } },
+          { number: claimed.table, status: { $in: ['Occupied', 'Reserved'] } },
           { $set: { status: 'Available', currentOrder: '' } }
         );
       }
     }
-    return expiredOrders.length;
+    return expiredCount;
   }
 }
 

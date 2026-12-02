@@ -183,6 +183,38 @@ describe('Phase 1A Security Hardening', () => {
     expect(lockedRes.status).toBe(429);
   });
 
+  test('Forgot password sends 6-digit OTP via nodemailer transport when SMTP is configured', async () => {
+    const nodemailer = require('nodemailer');
+    const sendMailMock = jest.fn().mockResolvedValue({ messageId: 'mock-msg-1' });
+    const spy = jest.spyOn(nodemailer, 'createTransport').mockReturnValue({ sendMail: sendMailMock });
+
+    const prevHost = process.env.SMTP_HOST;
+    const prevUser = process.env.SMTP_USER;
+    const prevPass = process.env.SMTP_PASS;
+    process.env.SMTP_HOST = 'smtp.test.local';
+    process.env.SMTP_USER = 'noreply@test.local';
+    process.env.SMTP_PASS = 'test-smtp-pass';
+
+    try {
+      const res = await request(app)
+        .post('/api/auth/forgot-password')
+        .send({ email: 'waiter@test.local' });
+
+      expect(res.status).toBe(200);
+      expect(res.body.otp).toBeUndefined();
+      expect(spy).toHaveBeenCalledTimes(1);
+      expect(sendMailMock).toHaveBeenCalledTimes(1);
+      const mailArg = sendMailMock.mock.calls[0][0];
+      expect(mailArg.to).toBe('waiter@test.local');
+      expect(mailArg.text).toMatch(/\b\d{6}\b/);
+    } finally {
+      spy.mockRestore();
+      process.env.SMTP_HOST = prevHost;
+      process.env.SMTP_USER = prevUser;
+      process.env.SMTP_PASS = prevPass;
+    }
+  });
+
   test('Socket.IO rejects unauthenticated connections and accepts valid JWT', async () => {
     await new Promise((resolve, reject) => {
       const badClient = ioClient(`http://127.0.0.1:${socketPort}`, {
