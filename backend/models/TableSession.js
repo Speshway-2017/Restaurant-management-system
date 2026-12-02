@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 
 const tableSessionSchema = new mongoose.Schema({
   tableNum: { type: String, required: true },
-  sessionToken: { type: String, required: true, unique: true },
+  sessionTokenHash: { type: String, required: true, unique: true },
   guestName: { type: String, default: '' },
   phone: { type: String, default: '' },
   partySize: { type: Number, default: 2 },
@@ -13,6 +13,7 @@ const tableSessionSchema = new mongoose.Schema({
   isReceptionistAssigned: { type: Boolean, default: false },
   orderId: { type: String, default: null },
   seatedAt: { type: Date, default: Date.now },
+  expiresAt: { type: Date, default: () => new Date(Date.now() + 4 * 60 * 60 * 1000) },
   closedAt: { type: Date, default: null }
 }, { timestamps: true });
 

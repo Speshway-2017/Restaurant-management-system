@@ -48,28 +48,27 @@ class OrderService {
         matchedMenuItem = menuItemMap.get(rawName.toLowerCase());
       }
 
-      const basePrice = matchedMenuItem ? Number(matchedMenuItem.price) : Number(item.basePrice !== undefined ? item.basePrice : (item.price || 0));
+      if (!matchedMenuItem) {
+        throw new Error(`Menu item not found: ${rawName || rawId || 'unknown'}`);
+      }
+      const basePrice = Number(matchedMenuItem.price);
 
-      // Spice level
+      // Spice level (server-computed only; ignore client price)
       const selectedSpiceLevel = item.selectedSpiceLevel || item.spiceLevel || matchedMenuItem?.spiceLevel || 'Medium';
       let spiceLevelPrice = 0;
 
-      if (matchedMenuItem && Array.isArray(matchedMenuItem.spiceLevels) && matchedMenuItem.spiceLevels.length > 0) {
+      if (Array.isArray(matchedMenuItem.spiceLevels) && matchedMenuItem.spiceLevels.length > 0) {
         const foundSpice = matchedMenuItem.spiceLevels.find(s => s.name?.toLowerCase().trim() === selectedSpiceLevel.toLowerCase().trim());
         if (foundSpice && foundSpice.priceAdjustment !== undefined && foundSpice.priceAdjustment !== null) {
           spiceLevelPrice = Number(foundSpice.priceAdjustment) || 0;
-        } else if (item.spiceLevelPrice !== undefined && item.spiceLevelPrice !== null && !isNaN(Number(item.spiceLevelPrice))) {
-          spiceLevelPrice = Number(item.spiceLevelPrice);
         } else {
           spiceLevelPrice = DEFAULT_SPICE_DEFAULTS[selectedSpiceLevel.toLowerCase().trim()] ?? 0;
         }
-      } else if (item.spiceLevelPrice !== undefined && item.spiceLevelPrice !== null && !isNaN(Number(item.spiceLevelPrice))) {
-        spiceLevelPrice = Number(item.spiceLevelPrice);
       } else {
         spiceLevelPrice = DEFAULT_SPICE_DEFAULTS[selectedSpiceLevel.toLowerCase().trim()] ?? 0;
       }
 
-      // Add-ons / Customizations
+      // Add-ons / Customizations (server-computed only; ignore client price)
       const rawAddOns = item.selectedAddOns || item.addOns || item.customizations || [];
       let addOnsTotal = 0;
       const validatedAddOns = rawAddOns.map(ao => {
@@ -83,17 +82,13 @@ class OrderService {
         if (!name) return null;
 
         let price = 0;
-        if (matchedMenuItem && Array.isArray(matchedMenuItem.customizations) && matchedMenuItem.customizations.length > 0) {
+        if (Array.isArray(matchedMenuItem.customizations) && matchedMenuItem.customizations.length > 0) {
           const foundCustom = matchedMenuItem.customizations.find(c => c.name?.toLowerCase().trim() === name.toLowerCase().trim());
           if (foundCustom && foundCustom.price !== undefined && foundCustom.price !== null) {
             price = Number(foundCustom.price) || 0;
-          } else if (typeof ao === 'object' && ao.price !== undefined && !isNaN(Number(ao.price))) {
-            price = Number(ao.price);
           } else {
             price = DEFAULT_ADDON_DEFAULTS[name.toLowerCase().trim()] ?? 0;
           }
-        } else if (typeof ao === 'object' && ao.price !== undefined && !isNaN(Number(ao.price))) {
-          price = Number(ao.price);
         } else {
           price = DEFAULT_ADDON_DEFAULTS[name.toLowerCase().trim()] ?? 0;
         }
@@ -183,10 +178,12 @@ class OrderService {
     });
 
     if (!activeSession) {
-      const sessionToken = `SESS-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+      const { generateSessionToken, hashSessionToken, getSessionExpiryDate } = require('../utils/sessionToken');
+      const rawSessionToken = generateSessionToken();
       activeSession = await TableSession.create({
         tableNum: formattedTable,
-        sessionToken,
+        sessionTokenHash: hashSessionToken(rawSessionToken),
+        expiresAt: getSessionExpiryDate(),
         guestName: reservedGuestName || ((data.customer && data.customer !== 'Guest Diner' && data.customer !== 'Guest') ? String(data.customer).trim() : ''),
         phone: activeResv?.phone || data.phone || '',
         partySize: activeResv?.guests || 2,
@@ -197,6 +194,7 @@ class OrderService {
         isReceptionistAssigned: Boolean(reservedGuestName),
         seatedAt: new Date()
       });
+      activeSession._rawSessionToken = rawSessionToken;
     } else if (reservedGuestName && (!activeSession.guestName || activeSession.guestName === 'Guest Diner' || activeSession.guestName === 'Guest')) {
       activeSession.guestName = reservedGuestName;
       if (activeResv?.phone) activeSession.phone = activeResv.phone;
@@ -411,8 +409,34 @@ class OrderService {
     const cgstAmtVal = Number(((subtotalVal * cgstRateVal) / 100).toFixed(2));
     const sgstAmtVal = Number(((subtotalVal * sgstRateVal) / 100).toFixed(2));
     const gstAmtVal = Number((cgstAmtVal + sgstAmtVal).toFixed(2));
-    const tipVal = Number(data.tipAmount ?? data.tip ?? 0);
-    const grandTotalVal = Number((subtotalVal + gstAmtVal + tipVal).toFixed(2));
+
+    // Server-side coupon calculation (never trust client discount)
+    let discountAmtVal = 0;
+    let appliedCouponCode = '';
+    if (data.couponCode && String(data.couponCode).trim()) {
+      const Coupon = require('../models/Coupon');
+      const cleanCode = String(data.couponCode).trim().toUpperCase();
+      const escapedCode = cleanCode.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const foundCoupon = await Coupon.findOne({ code: { $regex: new RegExp(`^${escapedCode}$`, 'i') } });
+      if (foundCoupon && foundCoupon.isActive !== false && foundCoupon.status !== 'Inactive') {
+        const minOrderVal = Number(foundCoupon.minOrder || foundCoupon.minOrderAmount || 0);
+        if (subtotalVal >= minOrderVal) {
+          const dVal = Number(foundCoupon.discount || foundCoupon.discountValue || 0);
+          const dType = String(foundCoupon.discountType || (dVal <= 100 ? 'PERCENTAGE' : 'FIXED')).toUpperCase();
+          if (dType === 'PERCENTAGE' || dType === 'PERCENT') {
+            discountAmtVal = Math.round((subtotalVal * dVal) / 100);
+            const maxCap = Number(foundCoupon.maxDiscount || foundCoupon.maxDiscountLimit || 0);
+            if (maxCap > 0 && discountAmtVal > maxCap) discountAmtVal = maxCap;
+          } else {
+            discountAmtVal = Math.min(dVal, subtotalVal);
+          }
+          appliedCouponCode = foundCoupon.code;
+        }
+      }
+    }
+
+    const tipVal = Math.max(0, Number(data.tipAmount ?? data.tip ?? 0) || 0);
+    const grandTotalVal = Number((Math.max(0, subtotalVal - discountAmtVal) + gstAmtVal + tipVal).toFixed(2));
 
     const orderData = {
       orderId: orderId,
@@ -440,6 +464,9 @@ class OrderService {
       cgstAmount: cgstAmtVal,
       sgstAmount: sgstAmtVal,
       gstAmount: gstAmtVal,
+      couponCode: appliedCouponCode,
+      discountAmount: discountAmtVal,
+      amountAfterDiscount: Math.max(0, subtotalVal - discountAmtVal),
       grandTotal: grandTotalVal,
       total: grandTotalVal,
       totalAmount: grandTotalVal,
@@ -447,8 +474,8 @@ class OrderService {
       tip: tipVal,
       tipAmount: tipVal,
       status: 'Placed',
-      payment: data.payment || 'Pending',
-      paymentStatus: data.paymentStatus || data.payment || 'Pending',
+      payment: 'Pending',
+      paymentStatus: 'Pending',
       notes: (data.notes || data.chefNotes || data.instructions || '').trim(),
       time: data.time || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     };

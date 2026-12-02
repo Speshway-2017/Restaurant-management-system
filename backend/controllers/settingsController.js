@@ -33,6 +33,10 @@ const getSettings = async (req, res) => {
     obj.weekdayHours = obj.weekdayHours || '10:00 AM – 6:00 PM';
     obj.weekendHours = obj.weekendHours || '11:00 AM – 12:00 AM';
 
+    // Never return any secret/credential fields on public settings GET
+    const secretKeys = ['smtpPass', 'smtpUser', 'paymentSecret', 'apiSecret', 'webhookSecret', 'gatewaySecret', 'jwtSecret'];
+    secretKeys.forEach(k => delete obj[k]);
+
     res.json(obj);
   } catch (error) {
     res.status(500).json({ message: error.message });

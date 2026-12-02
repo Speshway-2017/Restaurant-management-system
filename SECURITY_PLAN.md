@@ -176,19 +176,19 @@
 
 ## 4. Confirmed Role Matrix
 
-| Resource / Action | Admin | Manager | Receptionist | Chef / Kitchen | Waiter | Customer / Guest |
+| Resource / Action | Admin | Manager | Receptionist | Chef / Kitchen | Waiter | Customer |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| Public Menu, Settings, Public Feedback, QR Image | Read | Read | Read | Read | Read | Read |
-| Place Table Order (`POST /api/orders`), Call Waiter, Validate Coupon | Yes | Yes | Yes | Yes | Yes | Active Table Session |
-| View Orders (`GET /api/orders`) | All | Branch | Branch | Branch | Branch | Own `sessionToken` only |
-| Kitchen Status (`chef-accept`, `chef-status`) | Yes | Yes | No | Yes | No | No |
+| Public Menu, Settings (no secrets), Public Feedback, QR Image | Read | Read | Read | Read | Read | Read |
+| Place Own Order (`POST /api/orders`), Track Own Session (`sessionToken`), Pay Own Order | Yes | Yes | Yes | No | Yes | Own Session |
+| Reservations (`POST /api/reservations`), Feedback (`POST /api/feedback`) | Yes | Yes | Yes | No | No | Yes |
+| View Orders (`GET /api/orders`) | All | Branch | Today's only | Incoming (no phone/PII) | Assigned/Branch | Own `sessionToken` only |
+| Kitchen Status (`chef-accept`, `chef-status`) | Yes | No | No | Yes | No | No |
 | Waiter Delivery (`waiter-accept`, `waiter-status`) | Yes | No | No | No | Yes | No |
 | Confirm Payment (`confirm-payment`, `complete`) | Yes | Yes | Yes | No | Yes | No |
 | Delete All Orders (`DELETE /api/orders/all`) | Yes + confirm | No | No | No | No | No |
 | Tables & Floor Plan (`/api/receptionist/*`) | Yes | Yes | Yes | No | No | No |
-| Menu & Inventory Writes | Yes | Yes | No | Yes | No | No |
-| Staff CRUD, Coupons, Reports | Yes | Yes | No | No | No | No |
-| Payment Gateways, Refunds, Settings Writes | Yes | No | No | No | No | No |
+| Menu & Prices Writes, Coupons, Staff, Inventory, Reports, Refunds | Yes | Yes | No | Inventory only | No | No |
+| Global Settings Writes (`PUT/PATCH /api/settings`) & Payment Keys (`/api/admin/payments/gateways*`) | Yes | No | No | No | No | No |
 
 ---
 

@@ -15,8 +15,10 @@ const {
 const getOrders = async (req, res) => {
   try {
     let query = {};
+    let userRole = '';
+
     if (req.user) {
-      const userRole = (req.user.role || '').toLowerCase();
+      userRole = (req.user.role || '').toLowerCase();
       if (userRole.includes('manager')) {
         query.$or = [
           { managerId: req.user._id.toString() },
@@ -31,20 +33,42 @@ const getOrders = async (req, res) => {
             { managerId: { $exists: false } }
           ];
         }
+        // Receptionist sees today's orders only
+        if (userRole.includes('receptionist')) {
+          const startOfToday = new Date();
+          startOfToday.setHours(0, 0, 0, 0);
+          query.createdAt = { $gte: startOfToday };
+        }
       }
     } else if (req.query.sessionToken && typeof req.query.sessionToken === 'string' && req.query.sessionToken.trim()) {
       const TableSession = require('../models/TableSession');
+      const { hashSessionToken } = require('../utils/sessionToken');
       const token = req.query.sessionToken.trim();
-      const session = await TableSession.findOne({ sessionToken: token, status: 'ACTIVE' }).lean();
+      const tokenHash = hashSessionToken(token);
+      const session = await TableSession.findOne({
+        sessionTokenHash: tokenHash,
+        status: 'ACTIVE',
+        expiresAt: { $gt: new Date() }
+      }).lean();
       if (!session) {
         return errorResponse(res, 'Not authorized: invalid or expired table session', 401);
       }
-      query.sessionToken = token;
+      query.sessionId = session._id.toString();
     } else {
       return errorResponse(res, 'Not authorized: authentication or active table session required', 401);
     }
 
-    const orders = await orderService.getOrders(query);
+    let orders = await orderService.getOrders(query);
+
+    // Kitchen/Chef does not receive customer contact details (phone)
+    if (userRole.includes('chef') && Array.isArray(orders)) {
+      orders = orders.map((o) => {
+        const obj = typeof o.toObject === 'function' ? o.toObject() : { ...o };
+        delete obj.phone;
+        return obj;
+      });
+    }
+
     return successResponse(res, orders, 'Orders retrieved successfully');
   } catch (error) {
     return errorResponse(res, error.message, 500);

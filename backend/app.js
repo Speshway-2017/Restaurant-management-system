@@ -34,6 +34,11 @@ app.use(cors({
   credentials: true
 }));
 app.options('*', cors());
+
+// Raw-body payment webhook MUST be mounted before express.json()
+const { handlePaymentWebhook } = require('./controllers/paymentWebhookController');
+app.post('/api/webhooks/payment', express.raw({ type: 'application/json', limit: '100kb' }), handlePaymentWebhook);
+
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ limit: '10mb', extended: true }));
 

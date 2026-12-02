@@ -5,6 +5,7 @@ const Guest = require('../models/Guest');
 const TableSession = require('../models/TableSession');
 const Order = require('../models/Order');
 const { notifyReservationCreated } = require('../socket');
+const { generateSessionToken, hashSessionToken, getSessionExpiryDate } = require('../utils/sessionToken');
 
 const defaultTablesList = [
   { number: 'T-01', name: 'T-01', section: 'Main Dining', seats: 4, status: 'Available', currentOrder: '' },
@@ -146,14 +147,15 @@ const seatWalkIn = async (req, res) => {
     await TableSession.updateMany({ tableNum: { $in: allTableNums }, status: 'ACTIVE' }, { status: 'CLOSED', closedAt: new Date() });
 
     // Create ONE brand new isolated active session for the entire merged group
-    const sessionToken = `SESS-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const rawSessionToken = generateSessionToken();
     const mergeGroupId = allTableNums.length > 1 ? `MG-${Date.now()}` : '';
 
     const newSession = await TableSession.create({
       tableNum: primaryNum,
       mergedTableNums: secondaryNums,
       mergeGroupId,
-      sessionToken,
+      sessionTokenHash: hashSessionToken(rawSessionToken),
+      expiresAt: getSessionExpiryDate(),
       guestName: String(guestName || '').trim() || 'Valued Guest',
       phone: phone || '',
       partySize: Number(partySize) || 2,
@@ -470,11 +472,13 @@ const seatWaitlistToken = async (req, res) => {
       const tables = await Table.find({ number: { $in: allTableNums } });
       const mergeGroupId = allTableNums.length > 1 ? `MG-${Date.now()}` : '';
 
+      const rawWaitlistToken = generateSessionToken();
       const newSession = await TableSession.create({
         tableNum: primaryNum,
         mergedTableNums: secondaryNums,
         mergeGroupId,
-        sessionToken: `SESS-${Date.now()}`,
+        sessionTokenHash: hashSessionToken(rawWaitlistToken),
+        expiresAt: getSessionExpiryDate(),
         guestName: String(token.guestName || '').trim() || 'Waitlist Guest',
         phone: token.phone || '',
         partySize: token.partySize || 2,
@@ -595,9 +599,11 @@ const checkInReservation = async (req, res) => {
       const primaryNum = String(tableNo).trim();
       let activeSession = await TableSession.findOne({ tableNum: primaryNum, status: 'ACTIVE' });
       if (!activeSession) {
+        const rawResvToken = generateSessionToken();
         activeSession = await TableSession.create({
           tableNum: primaryNum,
-          sessionToken: `SESS-${Date.now()}`,
+          sessionTokenHash: hashSessionToken(rawResvToken),
+          expiresAt: getSessionExpiryDate(),
           guestName: resv.guestName || 'Reserved Guest',
           phone: resv.phone || '',
           partySize: resv.guests || 2,
@@ -816,10 +822,11 @@ const getActiveTableSession = async (req, res) => {
 
     // 5. IF NO ACTIVE SESSION EXISTS AT ALL (Fresh QR scan):
     // If table is Reserved, populate session with reserved diner details; otherwise start fresh walk-in session
-    const sessionToken = `SESS-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const rawFreshToken = generateSessionToken();
     const freshSession = await TableSession.create({
       tableNum: formattedNum,
-      sessionToken,
+      sessionTokenHash: hashSessionToken(rawFreshToken),
+      expiresAt: getSessionExpiryDate(),
       guestName: reservedGuestName,
       phone: activeResv?.phone || table?.phone || '',
       partySize: activeResv?.guests || table?.seats || 2,
@@ -837,7 +844,7 @@ const getActiveTableSession = async (req, res) => {
         _id: freshSession._id,
         tableNum: freshSession.tableNum,
         mergedTableNums: [],
-        sessionToken: freshSession.sessionToken,
+        sessionToken: rawFreshToken,
         guestName: freshSession.guestName || reservedGuestName || '',
         phone: freshSession.phone,
         partySize: freshSession.partySize,
