@@ -43,7 +43,7 @@ const verifyOrderAccess = async (req, order) => {
       return true;
     }
   }
-  const rawToken = req.body?.sessionToken || req.query?.sessionToken || req.headers['x-session-token'];
+  const rawToken = req.headers['x-session-token'];
   if (!rawToken || !order.sessionId) return false;
   const session = await TableSession.findOne({
     _id: order.sessionId,

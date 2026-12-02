@@ -17,6 +17,11 @@ const getOrders = async (req, res) => {
     let query = {};
     let userRole = '';
 
+    if (req.query.sessionToken !== undefined) {
+      return errorResponse(res, 'sessionToken must be passed in X-Session-Token header, not query string', 400);
+    }
+
+    const headerSessionToken = req.headers['x-session-token'];
     if (req.user) {
       userRole = (req.user.role || '').toLowerCase();
       if (userRole.includes('manager')) {
@@ -40,10 +45,10 @@ const getOrders = async (req, res) => {
           query.createdAt = { $gte: startOfToday };
         }
       }
-    } else if (req.query.sessionToken && typeof req.query.sessionToken === 'string' && req.query.sessionToken.trim()) {
+    } else if (headerSessionToken && typeof headerSessionToken === 'string' && headerSessionToken.trim()) {
       const TableSession = require('../models/TableSession');
       const { hashSessionToken } = require('../utils/sessionToken');
-      const token = req.query.sessionToken.trim();
+      const token = headerSessionToken.trim();
       const tokenHash = hashSessionToken(token);
       const session = await TableSession.findOne({
         sessionTokenHash: tokenHash,

@@ -60,6 +60,8 @@ const orderSchema = new mongoose.Schema({
   gatewayPaymentId: { type: String, default: '' },
   processedWebhookEvents: [{ type: String }],
   paidAt: { type: Date },
+  expiresAt: { type: Date, default: () => new Date(Date.now() + 30 * 60 * 1000) },
+  reservationId: { type: String, default: '' },
   time: { type: String, default: '' },
   notes: { type: String, default: '' },
   managerId: { type: String, index: true, default: '' },

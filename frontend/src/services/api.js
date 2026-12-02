@@ -90,7 +90,22 @@ export const api = {
   deleteMenuItem: (id) => request(`/menu/${id}`, { method: 'DELETE' }),
 
   // Orders API
-  getOrders: (sessionToken) => request(sessionToken ? `/orders?sessionToken=${encodeURIComponent(sessionToken)}` : '/orders'),
+  getOrders: (sessionToken) => request('/orders', sessionToken ? { headers: { 'X-Session-Token': sessionToken } } : {}),
+  createPaymentOrder: (orderId, sessionToken) => {
+    const cleanId = encodeURIComponent(String(orderId || '').replace(/^#/i, '').trim());
+    return request(`/orders/${cleanId}/create-payment-order`, {
+      method: 'POST',
+      ...(sessionToken ? { headers: { 'X-Session-Token': sessionToken } } : {})
+    });
+  },
+  verifyPayment: (orderId, payload, sessionToken) => {
+    const cleanId = encodeURIComponent(String(orderId || '').replace(/^#/i, '').trim());
+    return request(`/orders/${cleanId}/verify-payment`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      ...(sessionToken ? { headers: { 'X-Session-Token': sessionToken } } : {})
+    });
+  },
   createOrder: (data) => request('/orders', { method: 'POST', body: JSON.stringify(data) }),
   updateOrderStatus: (id, status, extra = {}) => {
     const cleanId = encodeURIComponent(String(id || '').replace(/^#/i, '').trim());

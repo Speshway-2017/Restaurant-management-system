@@ -16,6 +16,9 @@ const TableSession = require('../models/TableSession');
 const Order = require('../models/Order');
 const Reservation = require('../models/Reservation');
 const InventoryItem = require('../models/InventoryItem');
+const AuditLog = require('../models/AuditLog');
+const Table = require('../models/Table');
+const orderService = require('../services/orderService');
 const generateToken = require('../utils/generateToken');
 const { generateSessionToken, hashSessionToken } = require('../utils/sessionToken');
 
@@ -84,7 +87,12 @@ describe('Phase 1B Security & Business Logic', () => {
     await Order.create({ orderId: 'ORD-A1', table: 'T-01', sessionId: sessA._id.toString(), total: 100 });
     await Order.create({ orderId: 'ORD-B1', table: 'T-02', sessionId: sessB._id.toString(), total: 200 });
 
-    const resA = await request(app).get(`/api/orders?sessionToken=${rawA}`);
+    // Query string ?sessionToken= must be rejected with 400
+    const queryReject = await request(app).get(`/api/orders?sessionToken=${rawA}`);
+    expect(queryReject.status).toBe(400);
+
+    // X-Session-Token header returns ONLY session A orders
+    const resA = await request(app).get('/api/orders').set('X-Session-Token', rawA);
     expect(resA.status).toBe(200);
     expect(resA.body.data).toHaveLength(1);
     expect(resA.body.data[0].orderId).toBe('ORD-A1');
@@ -97,13 +105,13 @@ describe('Phase 1B Security & Business Logic', () => {
       status: 'ACTIVE',
       expiresAt: new Date(Date.now() - 1000)
     });
-    const resExp = await request(app).get(`/api/orders?sessionToken=${rawExpired}`);
+    const resExp = await request(app).get('/api/orders').set('X-Session-Token', rawExpired);
     expect(resExp.status).toBe(401);
 
     // Closed session -> 401
     sessA.status = 'CLOSED';
     await sessA.save();
-    const resClosed = await request(app).get(`/api/orders?sessionToken=${rawA}`);
+    const resClosed = await request(app).get('/api/orders').set('X-Session-Token', rawA);
     expect(resClosed.status).toBe(401);
   });
 
@@ -285,5 +293,43 @@ describe('Phase 1B Security & Business Logic', () => {
 
     const finalInv = await InventoryItem.findById(inv._id);
     expect(finalInv.stockQuantity).toBe(4);
+
+    // Verify AuditLog entry was recorded
+    const logs = await AuditLog.find({ action: 'INVENTORY_DECREMENT', resourceId: inv._id.toString() });
+    expect(logs).toHaveLength(1);
+  });
+
+  test('Unpaid orders expire after expiresAt and release linked reservations and tables', async () => {
+    const tbl = await Table.create({ number: 'T-12', name: 'T-12', status: 'Occupied' });
+    const resv = await Reservation.create({
+      bookingId: 'RES-EXP-1',
+      guestName: 'Expire Guest',
+      phone: '9988776655',
+      date: '2026-12-28',
+      timeSlot: '09:00 PM',
+      tableNo: 'T-12',
+      status: 'Confirmed'
+    });
+    const ord = await Order.create({
+      orderId: 'ORD-EXP-1',
+      table: 'T-12',
+      total: 300,
+      paymentStatus: 'Pending',
+      payment: 'Pending',
+      status: 'Placed',
+      reservationId: resv._id.toString(),
+      expiresAt: new Date(Date.now() - 60000)
+    });
+
+    const expiredCount = await orderService.expireUnpaidOrders();
+    expect(expiredCount).toBeGreaterThanOrEqual(1);
+
+    const updatedOrd = await Order.findById(ord._id);
+    const updatedResv = await Reservation.findById(resv._id);
+    const updatedTbl = await Table.findById(tbl._id);
+
+    expect(updatedOrd.status).toBe('Expired');
+    expect(updatedResv.status).toBe('Cancelled');
+    expect(updatedTbl.status).toBe('Available');
   });
 });

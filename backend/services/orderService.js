@@ -473,6 +473,8 @@ class OrderService {
       finalAmount: grandTotalVal,
       tip: tipVal,
       tipAmount: tipVal,
+      reservationId: activeResv ? activeResv._id.toString() : '',
+      expiresAt: new Date(Date.now() + 30 * 60 * 1000),
       status: 'Placed',
       payment: 'Pending',
       paymentStatus: 'Pending',
@@ -965,6 +967,34 @@ class OrderService {
       await this.syncTableStatusForOrder(existingOrder.table, 'Cleaning');
     }
     return existingOrder;
+  }
+  async expireUnpaidOrders(now = new Date()) {
+    const Order = require('../models/Order');
+    const Reservation = require('../models/Reservation');
+    const expiredOrders = await Order.find({
+      paymentStatus: { $ne: 'Paid' },
+      payment: { $ne: 'Paid' },
+      status: { $nin: ['Cancelled', 'Expired', 'Completed'] },
+      expiresAt: { $lte: now }
+    });
+
+    for (const ord of expiredOrders) {
+      ord.status = 'Expired';
+      await ord.save();
+      if (ord.reservationId) {
+        await Reservation.updateOne(
+          { _id: ord.reservationId, status: { $in: ['Pending', 'Confirmed', 'Checked_In', 'Seated'] } },
+          { $set: { status: 'Cancelled' } }
+        );
+      }
+      if (ord.table) {
+        await Table.updateOne(
+          { number: ord.table, status: { $in: ['Occupied', 'Reserved'] } },
+          { $set: { status: 'Available', currentOrder: '' } }
+        );
+      }
+    }
+    return expiredOrders.length;
   }
 }
 

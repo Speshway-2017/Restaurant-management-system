@@ -4,7 +4,7 @@ import '../constants/api_constants.dart';
 import '../storage/storage_service.dart';
 
 class ApiClient {
-  static Future<Map<String, String>> _getHeaders() async {
+  static Future<Map<String, String>> _getHeaders([Map<String, String>? extraHeaders]) async {
     final headers = <String, String>{
       'Content-Type': 'application/json',
       'Accept': 'application/json',
@@ -12,6 +12,9 @@ class ApiClient {
     final token = await StorageService.getToken();
     if (token != null && token.isNotEmpty) {
       headers['Authorization'] = 'Bearer $token';
+    }
+    if (extraHeaders != null) {
+      headers.addAll(extraHeaders);
     }
     return headers;
   }

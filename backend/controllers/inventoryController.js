@@ -1,4 +1,5 @@
 const InventoryItem = require('../models/InventoryItem');
+const AuditLog = require('../models/AuditLog');
 
 const getInventory = async (req, res) => {
   try {
@@ -50,6 +51,16 @@ const decrementInventory = async (req, res) => {
       updated.status = newStatus;
       await updated.save();
     }
+
+    await AuditLog.create({
+      actorId: req.user?._id?.toString() || '',
+      actorRole: req.user?.role || '',
+      action: 'INVENTORY_DECREMENT',
+      resource: 'InventoryItem',
+      resourceId: updated._id.toString(),
+      details: { quantity: qty, remainingStock: updated.stockQuantity },
+      ip: req.ip || ''
+    });
 
     return res.json({ success: true, data: updated });
   } catch (error) {
