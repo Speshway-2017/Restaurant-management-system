@@ -63,7 +63,7 @@ class WaiterProfileScreen extends StatelessWidget {
                 final success = await authProvider.checkIn();
                 if (context.mounted && success) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('âœ“ Checked In for Shift successfully'), backgroundColor: AppColors.darkGreen),
+                    const SnackBar(content: Text('Checked In for Shift successfully'), backgroundColor: AppColors.darkGreen),
                   );
                 }
               } else if (val == 'checkout') {
@@ -71,7 +71,7 @@ class WaiterProfileScreen extends StatelessWidget {
                 final success = await authProvider.checkOut();
                 if (context.mounted && success) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('âœ“ Checked Out of Shift successfully'), backgroundColor: Colors.amber),
+                    const SnackBar(content: Text('Checked Out of Shift successfully'), backgroundColor: Colors.amber),
                   );
                 }
               } else if (val == 'settings') {
@@ -204,8 +204,10 @@ class WaiterProfileScreen extends StatelessWidget {
                       style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
                     ),
                     const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Wrap(
+                      alignment: WrapAlignment.center,
+                      spacing: 8,
+                      runSpacing: 8,
                       children: [
                         // Emp ID Pill
                         Container(
@@ -219,7 +221,6 @@ class WaiterProfileScreen extends StatelessWidget {
                             style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF334155)),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         // Role Pill
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -622,7 +623,7 @@ class WaiterProfileScreen extends StatelessWidget {
           SnackBar(
             content: Text(
               success
-                  ? 'âœ“ Profile photo updated successfully!'
+                  ?'Profile photo updated successfully!'
                   : (authProvider.errorMessage ?? 'Error saving profile photo'),
             ),
             backgroundColor: success ? AppColors.darkGreen : Colors.red,

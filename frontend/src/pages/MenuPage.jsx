@@ -285,7 +285,10 @@ export default function MenuPage({ onOpenDemoModal }) {
         // 3. Check active order status across backend orders and local storage
         let orders = [];
         try {
-          orders = await api.getOrders();
+          const sessToken = activeTableSession?.sessionToken || sessionStorage.getItem(`flavora_session_token_${tableNum}`);
+          if (sessToken) {
+            orders = await api.getOrders(sessToken);
+          }
         } catch (e) { }
 
         let localOrders = [];

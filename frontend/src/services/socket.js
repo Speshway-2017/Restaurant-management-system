@@ -24,6 +24,14 @@ export const getSocket = () => {
       path: '/socket.io',
       transports: ['polling', 'websocket'],
       withCredentials: true,
+      auth: (cb) => {
+        try {
+          const token = sessionStorage.getItem('flavora_auth_token') || localStorage.getItem('flavora_auth_token') || '';
+          cb({ token });
+        } catch (e) {
+          cb({ token: '' });
+        }
+      },
       reconnection: true,
       reconnectionAttempts: 20,
       reconnectionDelay: 1000,

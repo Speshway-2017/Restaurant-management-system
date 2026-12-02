@@ -69,7 +69,7 @@ class GuestGuard {
           const SizedBox(width: 8),
           const Expanded(
             child: Text(
-              'Guest Mode â€¢ Limited Access (Read-Only)',
+              'Guest Mode • Limited Access (Read-Only)',
               style: TextStyle(
                 fontSize: 12.5,
                 fontWeight: FontWeight.bold,

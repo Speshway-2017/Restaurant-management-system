@@ -1,11 +1,7 @@
 const User = require('../models/User');
-const authService = require('../services/authService');
 
 const getStaff = async (req, res) => {
   try {
-    // Ensure default manager accounts exist in DB
-    await authService.ensureDefaultUsersExist();
-
     const { role, includeAll } = req.query;
 
     let query = {};
@@ -95,6 +91,10 @@ const createStaff = async (req, res) => {
   try {
     const data = { ...req.body };
     const role = data.role || 'Manager';
+    const requesterRole = (req.user?.role || '').trim().toLowerCase();
+    if (String(role).toLowerCase().includes('admin') && requesterRole !== 'admin') {
+      return res.status(403).json({ message: 'Only Admin can create Admin accounts.' });
+    }
 
     if (!data.email) {
       return res.status(400).json({ message: 'Email address is required' });

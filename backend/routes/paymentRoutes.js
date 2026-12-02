@@ -1,6 +1,9 @@
 const express = require('express');
 const router = express.Router();
+const { protect, adminOnly } = require('../middleware/authMiddleware');
 const paymentController = require('../controllers/paymentController');
+
+router.use(protect, adminOnly);
 
 // Payments Summary & Metrics
 router.get('/summary', paymentController.getSummary);

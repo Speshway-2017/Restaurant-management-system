@@ -13,6 +13,13 @@ const getApiBaseUrl = () => {
 
 const API_BASE = getApiBaseUrl();
 
+export const getQrImageUrl = (data, size = 360) => {
+  const base = API_BASE.startsWith('/') && typeof window !== 'undefined'
+    ? `${window.location.origin}${API_BASE}`
+    : API_BASE;
+  return `${base}/tables/qr-image?size=${size}&data=${encodeURIComponent(data || '')}`;
+};
+
 const request = async (endpoint, options = {}) => {
   const headers = {
     'Content-Type': 'application/json',
@@ -83,7 +90,7 @@ export const api = {
   deleteMenuItem: (id) => request(`/menu/${id}`, { method: 'DELETE' }),
 
   // Orders API
-  getOrders: () => request('/orders'),
+  getOrders: (sessionToken) => request(sessionToken ? `/orders?sessionToken=${encodeURIComponent(sessionToken)}` : '/orders'),
   createOrder: (data) => request('/orders', { method: 'POST', body: JSON.stringify(data) }),
   updateOrderStatus: (id, status, extra = {}) => {
     const cleanId = encodeURIComponent(String(id || '').replace(/^#/i, '').trim());

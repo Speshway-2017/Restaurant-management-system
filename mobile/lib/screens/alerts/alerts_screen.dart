@@ -179,7 +179,7 @@ class AlertsScreen extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Table ${call.tableNum} â€¢ ${call.reason}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                          Text('Table ${call.tableNum} • ${call.reason}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                           const Text('Resolved', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF10B981))),
                         ],
                       ),

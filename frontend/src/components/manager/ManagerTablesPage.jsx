@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Table2, Plus, QrCode, Eye, EyeOff, CheckCircle2, Users, Clock, RefreshCw, Search, X, Printer, Check, Sparkles, Link2, UploadCloud, Image as ImageIcon, Edit, Trash2, Clipboard, MoreVertical, Copy } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, getQrImageUrl } from '../../services/api';
 import { getTableMenuUrl, compositeQrWithLogo } from '../../utils/qrUrlHelper';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 import { onSocketEvent } from '../../services/socket';
@@ -283,7 +283,7 @@ export default function ManagerTablesPage() {
     // Customer menu QR link dynamically generated without port 5173 in production
     const targetLink = getTableMenuUrl(tbl.num);
     setSelectedQrLink(targetLink);
-    const defaultQrImage = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&ecc=H&data=${encodeURIComponent(targetLink)}`;
+    const defaultQrImage = getQrImageUrl(targetLink, 360);
     setBackendQrDataUrl(defaultQrImage);
 
     // Composite circular emblem logo in the center of the QR code image
@@ -370,7 +370,7 @@ export default function ManagerTablesPage() {
     const targetLink = getTableMenuUrl(targetTable.num);
     const qrSrc = (targetTable.id === selectedQrTable?.id && backendQrDataUrl)
       ? backendQrDataUrl
-      : (targetTable.customQrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=400x400&ecc=H&data=${encodeURIComponent(targetLink)}`);
+      : (targetTable.customQrUrl || getQrImageUrl(targetLink, 400));
 
     const restName = brandName || 'Flavora Kitchen';
     const printWindow = window.open('', '_blank', 'width=750,height=900');
@@ -548,7 +548,7 @@ export default function ManagerTablesPage() {
 
     const cardsHtml = tables.map(tbl => {
       const targetLink = getTableMenuUrl(tbl.num);
-      const qrSrc = tbl.customQrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=360x360&ecc=H&data=${encodeURIComponent(targetLink)}`;
+      const qrSrc = tbl.customQrUrl || getQrImageUrl(targetLink, 360);
       return `
         <div class="standee-wrapper">
           <div class="standee-card">

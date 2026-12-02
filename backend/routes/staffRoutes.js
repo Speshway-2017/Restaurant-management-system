@@ -1,9 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { optionalAuth } = require('../middleware/authMiddleware');
+const { protect, requireRole } = require('../middleware/authMiddleware');
 const { getStaff, createStaff, updateStaff, deleteStaff, checkPhoneExists } = require('../controllers/staffController');
 
-router.use(optionalAuth);
+router.use(protect, requireRole('Admin', 'Manager', 'Resto Manager'));
 
 router.get('/check-phone', checkPhoneExists);
 router.get('/', getStaff);

@@ -332,7 +332,7 @@ class _WaiterDashboardScreenState extends State<WaiterDashboardScreen> {
                                 ),
                                 const SizedBox(height: 6),
                                 Text(
-                                  '${user?.branch.isNotEmpty == true ? user!.branch : "Main Branch"} â€¢ Active Shift',
+                                  '${user?.branch.isNotEmpty == true ? user!.branch : "Main Branch"} • Active Shift',
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 12,
@@ -791,7 +791,7 @@ class _WaiterDashboardScreenState extends State<WaiterDashboardScreen> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          '${ord.items.length} Items â€¢ â‚¹${ord.totalAmount.toStringAsFixed(0)}',
+                          '${ord.items.length} Items • ₹${ord.totalAmount.toStringAsFixed(0)}',
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                             fontSize: 12,
@@ -994,7 +994,7 @@ class _ActiveOrdersTinderStackState extends State<_ActiveOrdersTinderStack> {
             ),
             const SizedBox(width: 8),
             Text(
-              'Swipe left/right for next order â€¢ ${safeIndex + 1} of $count',
+              'Swipe left/right for next order • ${safeIndex + 1} of $count',
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w600,
@@ -1275,7 +1275,7 @@ class _ActiveOrdersTinderStackState extends State<_ActiveOrdersTinderStack> {
                 ),
               ),
               Text(
-                'â‚¹${order.totalAmount.toStringAsFixed(0)}',
+                '₹${order.totalAmount.toStringAsFixed(0)}',
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 16,
@@ -1290,7 +1290,7 @@ class _ActiveOrdersTinderStackState extends State<_ActiveOrdersTinderStack> {
           if (isPending) ...[
             Row(
               children: [
-                // âŒ Reject Button
+                // Reject Button
                 Expanded(
                   child: SizedBox(
                     height: 44,
@@ -1329,7 +1329,7 @@ class _ActiveOrdersTinderStackState extends State<_ActiveOrdersTinderStack> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                // âœ” Accept Button
+                // Accept Button
                 Expanded(
                   child: SizedBox(
                     height: 44,
@@ -1473,7 +1473,7 @@ class _ProfilePopupModalState extends State<_ProfilePopupModal> {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '${user?.role ?? "Waiter"} â€¢ ${user?.branch.isNotEmpty == true ? user!.branch : "Main Branch"}',
+                        '${user?.role ?? "Waiter"} • ${user?.branch.isNotEmpty == true ? user!.branch : "Main Branch"}',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 11,

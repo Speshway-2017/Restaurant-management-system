@@ -37,9 +37,9 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     final tablesProvider = Provider.of<TablesProvider>(context, listen: false);
 
     tablesProvider.fetchTables();
-    ordersProvider.fetchOrders();
 
-    if (authProvider.user != null) {
+    if (authProvider.isAuthenticated && authProvider.user != null) {
+      ordersProvider.fetchOrders();
       SocketService.initSocket(
         user: authProvider.user,
         isCheckedIn: authProvider.user?.isCheckedIn ?? true,
@@ -54,8 +54,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   void _refreshData() {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     Provider.of<TablesProvider>(context, listen: false).fetchTables();
-    Provider.of<OrdersProvider>(context, listen: false).fetchOrders();
-    if (authProvider.user != null) {
+    if (authProvider.isAuthenticated && authProvider.user != null) {
+      Provider.of<OrdersProvider>(context, listen: false).fetchOrders();
       SocketService.joinRoom(authProvider.user, isCheckedIn: authProvider.user?.isCheckedIn ?? true);
     }
   }

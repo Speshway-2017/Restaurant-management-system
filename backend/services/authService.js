@@ -1,6 +1,42 @@
+const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 const userRepository = require('../repositories/userRepository');
 const generateToken = require('../utils/generateToken');
 const User = require('../models/User');
+
+const hashOtp = (otp) => crypto.createHash('sha256').update(String(otp)).digest('hex');
+
+const sendResetOtpEmail = async (toEmail, otp) => {
+  const host = process.env.SMTP_HOST;
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.SMTP_USER;
+  const pass = process.env.SMTP_PASS;
+  const from = process.env.MAIL_FROM || user;
+
+  if (!host || !user || !pass) {
+    if (process.env.NODE_ENV === 'production') {
+      const err = new Error('Password reset delivery service is not configured.');
+      err.statusCode = 503;
+      throw err;
+    }
+    return false;
+  }
+
+  const transporter = nodemailer.createTransport({
+    host,
+    port,
+    secure: port === 465,
+    auth: { user, pass }
+  });
+
+  await transporter.sendMail({
+    from,
+    to: toEmail,
+    subject: 'Password Reset Verification Code',
+    text: `Your password reset verification code is ${otp}. It expires in 5 minutes and can only be used once.`
+  });
+  return true;
+};
 
 class AuthService {
   async login(email, password, options = {}) {
@@ -10,25 +46,16 @@ class AuthService {
 
     const cleanEmail = String(email).trim().toLowerCase();
 
-    // 1. Ensure default system accounts exist in database if not created
-    await this.ensureDefaultUsersExist();
-
-    // 2. Find user in MongoDB (case insensitive exact match by email)
-    const user = await User.findOne({
-      email: { $regex: new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') }
-    });
-
+    const user = await User.findOne({ email: cleanEmail }).select('+password');
     if (!user) {
       throw new Error('Invalid email or password');
     }
 
-    // 3. Verify password against stored hash/password
     const isMatch = await user.matchPassword(password);
     if (!isMatch) {
       throw new Error('Invalid email or password');
     }
 
-    // 3.1 Verify account status (Block & Suspend enforcement)
     if (user.status === 'Blocked') {
       const err = new Error('Your staff account has been blocked. Please contact the manager.');
       err.statusCode = 403;
@@ -40,7 +67,6 @@ class AuthService {
       throw err;
     }
 
-    // 4. Role restriction validation for application-specific login requests
     const userRoleNormalized = (user.role || '').trim().toLowerCase();
     if (options.requiredRole) {
       const reqRole = String(options.requiredRole).trim().toLowerCase();
@@ -51,10 +77,7 @@ class AuthService {
       }
     }
 
-    // 5. Generate JWT Token with exact user ID
-    const token = generateToken(user._id, user.role);
-
-    const resolvedEmpId = user.empId || '';
+    const token = generateToken(user._id, user.role, user.tokenVersion || 0);
 
     const userPayload = {
       _id: user._id,
@@ -64,7 +87,7 @@ class AuthService {
       role: user.role,
       phone: user.phone || '',
       branch: user.branch || 'Jubilee Hills (Main Branch)',
-      empId: resolvedEmpId,
+      empId: user.empId || '',
       status: user.status || 'Active',
       department: user.department || 'Operations & Floor Management',
       joinedDate: user.joinedDate || '',
@@ -79,87 +102,10 @@ class AuthService {
     };
 
     return {
-      user: userPayload,
-      role: user.role,
       token,
+      user: userPayload,
       ...userPayload
     };
-  }
-
-  async ensureDefaultUsersExist() {
-    try {
-      const defaults = [
-        {
-          name: 'Manager Ram',
-          email: 'manager1@rms.com',
-          password: 'manager123',
-          role: 'Manager',
-          phone: '+91 98765 12345',
-          branch: 'Jubilee Hills (Main Branch)',
-          empId: 'RMSM-01'
-        },
-        {
-          name: 'Manager Kiran',
-          email: 'manager2@rms.com',
-          password: 'manager123',
-          role: 'Manager',
-          phone: '+91 98765 54321',
-          branch: 'Jubilee Hills (Main Branch)',
-          empId: 'RMSM-02'
-        },
-        {
-          name: 'Chef Srikanth',
-          email: 'admin@flavorakitchen.in',
-          password: 'admin123password',
-          role: 'Admin',
-          phone: '+91 98765 43210',
-          branch: 'Jubilee Hills (Main Branch)',
-          empId: 'FLV-EMP-101'
-        },
-        {
-          name: 'Waiter Venky',
-          email: 'waiter1@rms.com',
-          password: 'waiter123',
-          role: 'Waiter',
-          phone: '+91 98765 11111',
-          branch: 'Jubilee Hills (Main Branch)',
-          empId: 'RMSW-01'
-        },
-        {
-          name: 'Chef Ramu',
-          email: 'chef1@rms.com',
-          password: 'chef123',
-          role: 'Chef',
-          phone: '+91 98765 22222',
-          branch: 'Jubilee Hills (Main Branch)',
-          empId: 'RMSC-01'
-        },
-        {
-          name: 'Receptionist Raj',
-          email: 'receptionist1@rms.com',
-          password: 'receptionist123',
-          role: 'Receptionist',
-          phone: '+91 98765 33333',
-          branch: 'Jubilee Hills (Main Branch)',
-          empId: 'RMSR-01'
-        }
-      ];
-
-      const { getNextEmpId } = require('../utils/empIdGenerator');
-
-      for (const d of defaults) {
-        const exists = await User.findOne({ email: d.email });
-        if (!exists) {
-          const empIdTaken = await User.findOne({ empId: d.empId });
-          if (empIdTaken) {
-            d.empId = await getNextEmpId(d.role);
-          }
-          await User.create(d);
-        }
-      }
-    } catch (err) {
-      console.error('Error ensuring default users exist:', err.message);
-    }
   }
 
   async forgotPassword(email) {
@@ -168,31 +114,31 @@ class AuthService {
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
-    await this.ensureDefaultUsersExist();
+    const genericResponse = {
+      message: 'If an account with that email exists, a password reset code has been sent.'
+    };
 
-    const user = await User.findOne({
-      email: { $regex: new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') }
-    });
-
+    const user = await User.findOne({ email: cleanEmail }).select('+resetPasswordToken +resetPasswordExpires +resetPasswordAttempts');
     if (!user) {
-      throw new Error('No registered account was found with this email address.');
+      if (process.env.NODE_ENV === 'production' && (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS)) {
+        const err = new Error('Password reset delivery service is not configured.');
+        err.statusCode = 503;
+        throw err;
+      }
+      return genericResponse;
     }
 
-    // Generate 6-digit numeric OTP for security & ease of entry
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
-    const expires = new Date(Date.now() + 10 * 60 * 1000); // 10 minutes expiry
+    const otp = crypto.randomInt(100000, 1000000).toString();
+    const expires = new Date(Date.now() + 5 * 60 * 1000); // 5 minutes expiry
 
-    user.resetPasswordToken = otp;
+    user.resetPasswordToken = hashOtp(otp);
     user.resetPasswordExpires = expires;
+    user.resetPasswordAttempts = 0;
     await user.save();
 
-    console.log(`[PASSWORD RESET SERVICE] Reset OTP generated for ${cleanEmail}: ${otp}`);
+    await sendResetOtpEmail(user.email, otp);
 
-    return {
-      message: 'Password reset OTP sent successfully',
-      email: user.email,
-      otp // Included for demo/test UI display
-    };
+    return genericResponse;
   }
 
   async resetPassword(email, otp, newPassword) {
@@ -200,36 +146,52 @@ class AuthService {
       throw new Error('Email, OTP code, and new password are required');
     }
 
-    if (String(newPassword).length < 6) {
-      throw new Error('New password must be at least 6 characters long');
+    if (String(newPassword).length < 8) {
+      throw new Error('New password must be at least 8 characters long');
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
     const cleanOtp = String(otp).trim();
 
-    const user = await User.findOne({
-      email: { $regex: new RegExp(`^${cleanEmail.replace(/[-[\]{}()*+?.,\\^$|#\s]/g, '\\$&')}$`, 'i') }
-    });
-
-    if (!user) {
-      throw new Error('User not found');
+    const user = await User.findOne({ email: cleanEmail }).select('+password +resetPasswordToken +resetPasswordExpires +resetPasswordAttempts');
+    if (!user || !user.resetPasswordToken || !user.resetPasswordExpires) {
+      throw new Error('Invalid or expired password reset OTP.');
     }
 
-    if (!user.resetPasswordToken || String(user.resetPasswordToken).trim() !== cleanOtp) {
-      throw new Error('Invalid or expired password reset OTP. Please check the code and try again.');
+    if ((user.resetPasswordAttempts || 0) >= 5) {
+      user.resetPasswordToken = null;
+      user.resetPasswordExpires = null;
+      user.resetPasswordAttempts = 0;
+      await user.save();
+      const err = new Error('Too many failed OTP attempts. Please request a new reset code.');
+      err.statusCode = 429;
+      throw err;
     }
 
-    if (!user.resetPasswordExpires || user.resetPasswordExpires < new Date()) {
+    if (user.resetPasswordExpires < new Date()) {
+      user.resetPasswordToken = null;
+      user.resetPasswordExpires = null;
+      user.resetPasswordAttempts = 0;
+      await user.save();
       throw new Error('Password reset OTP has expired. Please request a new one.');
     }
 
-    // Update password (pre-save hook will hash password)
+    const candidateHash = Buffer.from(hashOtp(cleanOtp), 'hex');
+    const storedHash = Buffer.from(String(user.resetPasswordToken), 'hex');
+    const isMatch = candidateHash.length === storedHash.length && crypto.timingSafeEqual(candidateHash, storedHash);
+
+    if (!isMatch) {
+      user.resetPasswordAttempts = (user.resetPasswordAttempts || 0) + 1;
+      await user.save();
+      throw new Error('Invalid or expired password reset OTP.');
+    }
+
     user.password = String(newPassword);
     user.resetPasswordToken = null;
     user.resetPasswordExpires = null;
+    user.resetPasswordAttempts = 0;
+    user.tokenVersion = (user.tokenVersion || 0) + 1;
     await user.save();
-
-    console.log(`[PASSWORD RESET SERVICE] Password successfully updated for ${cleanEmail}`);
 
     return {
       message: 'Password reset successful. You can now sign in with your new password.'
@@ -260,8 +222,9 @@ class AuthService {
       }
     });
 
-    if (payload.password && String(payload.password).length >= 6) {
+    if (payload.password && String(payload.password).length >= 8) {
       user.password = String(payload.password);
+      user.tokenVersion = (user.tokenVersion || 0) + 1;
     }
 
     await user.save();

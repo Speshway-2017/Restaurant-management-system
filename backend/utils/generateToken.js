@@ -1,9 +1,12 @@
 const jwt = require('jsonwebtoken');
+const { getJwtSecret } = require('../config/env');
 
-const generateToken = (id, role) => {
-  return jwt.sign({ id, role }, process.env.JWT_SECRET || 'flavora_secret_key', {
-    expiresIn: '30d'
-  });
+const generateToken = (id, role, tokenVersion = 0) => {
+  return jwt.sign(
+    { id, role, tokenVersion },
+    getJwtSecret(),
+    { algorithm: 'HS256', expiresIn: '30d' }
+  );
 };
 
 module.exports = generateToken;

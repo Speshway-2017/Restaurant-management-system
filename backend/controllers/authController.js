@@ -169,6 +169,14 @@ const addManagerActivity = async (req, res) => {
 
 const getProfile = async (req, res) => {
   try {
+    if (!req.user) {
+      return errorResponse(res, 'Not authorized', 401);
+    }
+    const isSelf = req.user._id.toString() === String(req.params.id);
+    const isAdmin = (req.user.role || '').trim().toLowerCase() === 'admin';
+    if (!isSelf && !isAdmin) {
+      return errorResponse(res, 'User profile not found', 404);
+    }
     const profile = await authService.getProfile(req.params.id);
     if (!profile) return errorResponse(res, 'User profile not found', 404);
     return successResponse(res, profile, 'Profile fetched successfully');
@@ -181,9 +189,10 @@ const forgotPassword = async (req, res) => {
   try {
     const { email } = req.body;
     const result = await authService.forgotPassword(email);
-    return successResponse(res, result, 'Password reset OTP sent successfully');
+    return successResponse(res, result, result.message);
   } catch (error) {
-    return errorResponse(res, error.message || 'Error processing forgot password request', 400);
+    const statusCode = error.statusCode || 400;
+    return errorResponse(res, error.message || 'Error processing forgot password request', statusCode);
   }
 };
 
@@ -193,7 +202,8 @@ const resetPassword = async (req, res) => {
     const result = await authService.resetPassword(email, otp, newPassword);
     return successResponse(res, result, 'Password reset successful');
   } catch (error) {
-    return errorResponse(res, error.message || 'Error resetting password', 400);
+    const statusCode = error.statusCode || 400;
+    return errorResponse(res, error.message || 'Error resetting password', statusCode);
   }
 };
 

@@ -1,25 +1,57 @@
 const { Server } = require('socket.io');
+const { verifyAuthToken } = require('./middleware/authMiddleware');
 
 let io = null;
+
+const isAllowedSocketOrigin = (origin) => {
+  if (!origin) return true; // Mobile apps / non-browser clients
+  const configured = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (configured.includes(origin)) return true;
+
+  const isProductionOrigin = origin === 'https://restaurant.speshway.site' ||
+    origin === 'http://restaurant.speshway.site' ||
+    origin.endsWith('.speshway.site');
+  const isLocalhost = process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  return isProductionOrigin || isLocalhost;
+};
+
+const joinRoomsForUser = (socket, user) => {
+  if (!user) return;
+  const userId = user._id ? user._id.toString() : '';
+  const roleLower = String(user.role || '').toLowerCase();
+  const managerId = user.managerId
+    ? user.managerId.toString()
+    : (roleLower.includes('manager') ? userId : '');
+
+  if (managerId) {
+    socket.join(`manager_${managerId}`);
+  }
+  if (roleLower.includes('chef') && managerId) {
+    socket.join(`chef_${managerId}`);
+  }
+  if (roleLower.includes('waiter') && userId) {
+    socket.join(`waiter_${userId}`);
+  }
+  if (roleLower.includes('waiter') && managerId) {
+    socket.join(`waiters_all_${managerId}`);
+  }
+  if (userId) {
+    socket.join(`user_${userId}`);
+    socket.join(`staff:${userId}`);
+  }
+};
 
 const initSocket = (httpServer) => {
   io = new Server(httpServer, {
     path: '/socket.io',
     cors: {
       origin: (origin, callback) => {
-        // Allow request if no origin header is present (e.g. mobile apps, curl, Postman, server-to-server)
-        if (!origin) return callback(null, true);
-
-        // Allowed production & localhost development origins (any dynamic port)
-        const isProduction = origin === 'https://restaurant.speshway.site' ||
-                             origin === 'http://restaurant.speshway.site' ||
-                             origin.endsWith('.speshway.site');
-        const isLocalhost = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
-
-        if (isProduction || isLocalhost) {
-          return callback(null, origin);
+        if (isAllowedSocketOrigin(origin)) {
+          return callback(null, origin || true);
         }
-
         console.warn(`[Socket CORS] Origin rejected: ${origin}`);
         return callback(new Error('CORS not allowed by Socket.IO server'));
       },
@@ -32,6 +64,27 @@ const initSocket = (httpServer) => {
     pingInterval: 25000
   });
 
+  // Require verified JWT & allowed Origin on every Socket.IO connection
+  io.use(async (socket, next) => {
+    try {
+      const origin = socket.handshake.headers?.origin;
+      if (!isAllowedSocketOrigin(origin)) {
+        return next(new Error('Origin not allowed'));
+      }
+      const authHeader = socket.handshake.headers?.authorization || '';
+      const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+      const token = socket.handshake.auth?.token || bearerToken;
+      if (!token) {
+        return next(new Error('Authentication required'));
+      }
+      const user = await verifyAuthToken(token);
+      socket.user = user;
+      return next();
+    } catch (err) {
+      return next(new Error('Authentication failed'));
+    }
+  });
+
   console.log('[Socket] Socket.IO server initialized on path /socket.io');
 
   io.engine.on('connection_error', (err) => {
@@ -39,13 +92,7 @@ const initSocket = (httpServer) => {
   });
 
   io.on('connection', (socket) => {
-    console.log(`[Socket] New connection: ID=${socket.id}, Transport=${socket.conn?.transport?.name || 'unknown'}`);
-
-    if (socket.conn) {
-      socket.conn.on('upgrade', (transport) => {
-        console.log(`[Socket] Transport upgraded to ${transport.name} for ID=${socket.id}`);
-      });
-    }
+    joinRoomsForUser(socket, socket.user);
 
     socket.on('disconnect', (reason) => {
       console.log(`[Socket] Disconnect: ID=${socket.id}, Reason=${reason}`);
@@ -55,30 +102,10 @@ const initSocket = (httpServer) => {
       console.error(`[Socket] Error on ID=${socket.id}:`, err);
     });
 
-    // Client joins room based on role & identity
-    socket.on('join', (data = {}) => {
+    // Re-join rooms strictly from verified socket.user (ignore client-supplied role/IDs)
+    socket.on('join', () => {
       try {
-        const { role, userId, managerId } = data;
-        if (managerId) {
-          socket.join(`manager_${managerId}`);
-        }
-        if (role) {
-          const roleLower = String(role).toLowerCase();
-          if (roleLower.includes('chef') && managerId) {
-            socket.join(`chef_${managerId}`);
-          }
-          if (roleLower.includes('waiter') && userId) {
-            socket.join(`waiter_${userId}`);
-          }
-          if (roleLower.includes('waiter') && managerId) {
-            socket.join(`waiters_all_${managerId}`);
-          }
-        }
-        const targetStaffId = data.staffId || userId;
-        if (targetStaffId) {
-          socket.join(`user_${targetStaffId}`);
-          socket.join(`staff:${targetStaffId}`);
-        }
+        joinRoomsForUser(socket, socket.user);
       } catch (err) {
         console.warn('Socket join error:', err.message);
       }

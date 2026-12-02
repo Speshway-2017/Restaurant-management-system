@@ -1,9 +1,9 @@
-const dotenv = require('dotenv');
+const { validateEnv } = require('./config/env');
 const connectDB = require('./config/db');
 const app = require('./app');
 
-// Load environment configuration
-dotenv.config();
+// Load and strictly validate environment configuration before starting
+validateEnv();
 
 // Connect to Database
 connectDB();

@@ -284,7 +284,7 @@ export default function LoginPage({ setActivePage }) {
           </div>
 
           {/* D. FOOTER SUBTEXT */}
-          <div style={{ color: '#0F172A', fontSize: '0.8rem', fontWeight: 700, letterSpacing: '0.02em', textShadow: '0 1px 4px rgba(255, 255, 255, 0.95)' }}>
+          <div style={{ color: 'rgba(226, 232, 240, 0.85)', fontSize: '0.82rem', fontWeight: 500, letterSpacing: '0.02em' }}>
             © 2026 {brandName}. Powering Pan-India Restaurants.
           </div>
 

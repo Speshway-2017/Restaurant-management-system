@@ -307,6 +307,34 @@ const generateTableQr = async (req, res) => {
   }
 };
 
+// Public PNG QR Code Image endpoint (replaces external api.qrserver.com dependency)
+const generateQrImage = async (req, res) => {
+  try {
+    const rawData = typeof req.query.data === 'string' && req.query.data.trim()
+      ? req.query.data.trim()
+      : 'https://restaurant.speshway.site/?table=T-01';
+    const requestedSize = parseInt(req.query.size, 10);
+    const width = Number.isFinite(requestedSize) ? Math.min(Math.max(requestedSize, 120), 800) : 360;
+
+    const pngBuffer = await QRCode.toBuffer(rawData, {
+      errorCorrectionLevel: 'H',
+      type: 'png',
+      width,
+      margin: 2,
+      color: {
+        dark: '#0F2A1D',
+        light: '#FFFFFF'
+      }
+    });
+
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    res.send(pngBuffer);
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 const createTable = async (req, res) => {
   try {
     const { number, name, section, zone, seats, cap, status } = req.body || {};
@@ -364,5 +392,5 @@ const assignWaiter = async (req, res) => {
   }
 };
 
-module.exports = { getTables, createTable, updateTableStatus, updateTableByNumber, deleteTable, generateTableQr, assignWaiter };
+module.exports = { getTables, createTable, updateTableStatus, updateTableByNumber, deleteTable, generateTableQr, generateQrImage, assignWaiter };
 

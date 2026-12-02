@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { protect, requireRole } = require('../middleware/authMiddleware');
 const {
   getReceptionistKPIs,
   getFloorPlan,
@@ -22,6 +23,8 @@ const {
   updateGuestPreferences,
   sendNotification
 } = require('../controllers/receptionistController');
+
+router.use(protect, requireRole('Admin', 'Manager', 'Resto Manager', 'Receptionist'));
 
 // KPI & Floor Plan
 router.get('/kpis', getReceptionistKPIs);

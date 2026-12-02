@@ -4,13 +4,31 @@ const path = require('path');
 const errorHandler = require('./middleware/errorHandler');
 
 const app = express();
+app.disable('x-powered-by');
 
 // Trust reverse proxy (Nginx, Cloudflare, AWS ALB)
 app.set('trust proxy', 1);
 
+const isAllowedOrigin = (origin) => {
+  if (!origin) return true;
+  const configured = (process.env.CORS_ORIGINS || '')
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean);
+  if (configured.includes(origin)) return true;
+  if (origin === 'https://restaurant.speshway.site' || origin.endsWith('.speshway.site')) return true;
+  if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    return true;
+  }
+  return false;
+};
+
 // Middleware
 app.use(cors({
-  origin: true,
+  origin: (origin, callback) => {
+    if (isAllowedOrigin(origin)) return callback(null, origin || true);
+    return callback(new Error('CORS not allowed'));
+  },
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept'],
   credentials: true

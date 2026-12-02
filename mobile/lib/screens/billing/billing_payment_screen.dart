@@ -55,7 +55,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text('Order #${widget.order.orderId} â€¢ Customer: ${widget.order.customer}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    Text('Order #${widget.order.orderId} • Customer: ${widget.order.customer}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                     const Divider(height: 24),
 
                     // Items list
@@ -65,7 +65,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text('${i.quantity}x ${i.name}', style: const TextStyle(fontSize: 13.5)),
-                          Text('â‚¹${(i.price * i.quantity).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w500)),
+                          Text('₹${(i.price * i.quantity).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w500)),
                         ],
                       ),
                     )),
@@ -75,7 +75,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Subtotal', style: TextStyle(color: AppColors.textSecondary)),
-                        Text('â‚¹${subtotal.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('₹${subtotal.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
                       ],
                     ),
                     if (discount > 0) ...[
@@ -84,7 +84,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text('Discount / Offer', style: TextStyle(color: Colors.green)),
-                          Text('-â‚¹${discount.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                          Text('-₹${discount.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
                         ],
                       ),
                     ],
@@ -93,7 +93,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('GST ($gstPctStr%)', style: const TextStyle(color: AppColors.textSecondary)),
-                        Text('â‚¹${gst.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('₹${gst.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
                       ],
                     ),
                     const Divider(height: 20),
@@ -101,7 +101,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Grand Total', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        Text('â‚¹${totalPayable.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: AppColors.darkGreen)),
+                        Text('₹${totalPayable.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: AppColors.darkGreen)),
                       ],
                     ),
                   ],
@@ -126,7 +126,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                         side: BorderSide(color: isSel ? AppColors.darkGreen : AppColors.border),
                       ),
                       onPressed: () => setState(() => _tipAmount = tipVal.toDouble()),
-                      child: Text(tipVal == 0 ? 'No Tip' : 'â‚¹$tipVal'),
+                      child: Text(tipVal == 0 ? 'No Tip' : '₹$tipVal'),
                     ),
                   ),
                 );
@@ -164,7 +164,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
             SizedBox(
               width: double.infinity,
               child: CustomButton(
-                text: 'Confirm â‚¹${grandTotalWithTip.toStringAsFixed(0)} Payment Received',
+                text: 'Confirm ₹${grandTotalWithTip.toStringAsFixed(0)} Payment Received',
                 icon: Icons.check_circle,
                 isLoading: _isProcessing,
                 backgroundColor: AppColors.accentGreen,
@@ -186,7 +186,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                   if (success && mounted) {
                     messenger.showSnackBar(
                       SnackBar(
-                        content: Text('âœ“ Payment of â‚¹${grandTotalWithTip.toStringAsFixed(0)} confirmed! Table ${widget.order.table} marked CLEANING.'),
+                        content: Text('Payment of ₹${grandTotalWithTip.toStringAsFixed(0)} confirmed! Table ${widget.order.table} marked CLEANING.'),
                         backgroundColor: AppColors.accentGreen,
                       ),
                     );

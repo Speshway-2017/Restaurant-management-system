@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const { protect, requireRole } = require('../middleware/authMiddleware');
 const {
   submitFeedback,
   getFeedbackList,
@@ -9,9 +10,9 @@ const {
 } = require('../controllers/feedbackController');
 
 router.post('/', submitFeedback);
-router.get('/', getFeedbackList);
 router.get('/public', getPublicFeedback);
-router.patch('/:id/toggle-landing', toggleLandingDisplay);
-router.delete('/:id', deleteFeedback);
+router.get('/', protect, requireRole('Admin', 'Manager', 'Resto Manager'), getFeedbackList);
+router.patch('/:id/toggle-landing', protect, requireRole('Admin', 'Manager', 'Resto Manager'), toggleLandingDisplay);
+router.delete('/:id', protect, requireRole('Admin', 'Manager', 'Resto Manager'), deleteFeedback);
 
 module.exports = router;

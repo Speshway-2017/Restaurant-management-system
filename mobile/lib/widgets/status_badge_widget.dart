@@ -19,42 +19,42 @@ class StatusBadgeWidget extends StatelessWidget {
       bg = AppColors.cleaningBg;
       text = AppColors.cleaningText;
       border = AppColors.cleaningBorder;
-      label = 'ðŸ§¹ CLEANING';
+      label = 'CLEANING';
     } else if (sUpper.contains('BILL') || sUpper.contains('AWAITING PAYMENT')) {
       bg = AppColors.billingBg;
       text = AppColors.billingText;
       border = AppColors.billingBorder;
-      label = 'ðŸ§¾ BILLING';
+      label = 'BILLING';
     } else if (sUpper.contains('READY')) {
       bg = AppColors.readyBg;
       text = AppColors.readyText;
       border = AppColors.readyBorder;
-      label = 'âœ¨ READY';
+      label = 'READY';
     } else if (sUpper.contains('SERVING') || sUpper.contains('IN_TRANSIT')) {
       bg = AppColors.servingBg;
       text = AppColors.servingText;
       border = AppColors.servingBorder;
-      label = 'ðŸƒ SERVING';
+      label = 'SERVING';
     } else if (sUpper.contains('SERVED') || sUpper.contains('COMPLETED') || sUpper.contains('PAID')) {
       bg = AppColors.availableBg;
       text = AppColors.availableText;
       border = AppColors.availableBorder;
-      label = 'âœ… SERVED';
+      label = 'SERVED';
     } else if (sUpper.contains('OCCUPIED') || sUpper.contains('IN PROGRESS') || sUpper.contains('PREPARING') || sUpper.contains('COOKING')) {
       bg = AppColors.occupiedBg;
       text = AppColors.occupiedText;
       border = AppColors.occupiedBorder;
-      label = 'â³ IN PROGRESS';
+      label = 'IN PROGRESS';
     } else if (sUpper.contains('CANCEL')) {
       bg = AppColors.cancelledBg;
       text = AppColors.cancelledText;
       border = AppColors.cancelledBorder;
-      label = 'âŒ CANCELLED';
+      label = 'CANCELLED';
     } else {
       bg = AppColors.availableBg;
       text = AppColors.availableText;
       border = AppColors.availableBorder;
-      label = 'ðŸŸ¢ AVAILABLE';
+      label = 'AVAILABLE';
     }
 
     return Container(

@@ -37,6 +37,6 @@ router.patch('/me/notifications/read', protect, markNotificationsRead);
 router.get('/me/activities', protect, getManagerActivities);
 router.post('/me/activities', protect, addManagerActivity);
 
-router.get('/profile/:id', getProfile);
+router.get('/profile/:id', protect, getProfile);
 
 module.exports = router;

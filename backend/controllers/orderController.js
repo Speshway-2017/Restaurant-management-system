@@ -32,12 +32,16 @@ const getOrders = async (req, res) => {
           ];
         }
       }
-    } else if (req.query.managerId) {
-      query.$or = [
-        { managerId: req.query.managerId },
-        { managerId: { $in: ['', null, undefined] } },
-        { managerId: { $exists: false } }
-      ];
+    } else if (req.query.sessionToken && typeof req.query.sessionToken === 'string' && req.query.sessionToken.trim()) {
+      const TableSession = require('../models/TableSession');
+      const token = req.query.sessionToken.trim();
+      const session = await TableSession.findOne({ sessionToken: token, status: 'ACTIVE' }).lean();
+      if (!session) {
+        return errorResponse(res, 'Not authorized: invalid or expired table session', 401);
+      }
+      query.sessionToken = token;
+    } else {
+      return errorResponse(res, 'Not authorized: authentication or active table session required', 401);
     }
 
     const orders = await orderService.getOrders(query);
@@ -147,6 +151,9 @@ const updateOrderItemStatus = async (req, res) => {
 
 const clearAllOrders = async (req, res) => {
   try {
+    if (req.body?.confirm !== 'DELETE_ALL_ORDERS') {
+      return errorResponse(res, 'Explicit confirmation (confirm: "DELETE_ALL_ORDERS") is required', 400);
+    }
     const TableModel = require('../models/Table');
     await Order.deleteMany({});
     await TableModel.updateMany({}, { status: 'Available', currentOrder: '', cleaningUntil: null });

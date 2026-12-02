@@ -80,7 +80,7 @@ class TableDetailScreen extends StatelessWidget {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            'Capacity: ${table.capacity} Persons â€¢ ${table.floor}',
+                            'Capacity: ${table.capacity} Persons • ${table.floor}',
                             style: const TextStyle(
                               fontSize: 13,
                               color: AppColors.textSecondary,
@@ -122,7 +122,7 @@ class TableDetailScreen extends StatelessWidget {
                       ),
                       const SizedBox(height: 6),
                       Text(
-                        'Order #${activeOrder.orderId} â€¢ Customer: ${activeOrder.customer}',
+                        'Order #${activeOrder.orderId} • Customer: ${activeOrder.customer}',
                         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                       ),
                       const Divider(height: 20),
@@ -162,7 +162,7 @@ class TableDetailScreen extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                'â‚¹${(item.price * item.quantity).toStringAsFixed(0)}',
+                                '₹${(item.price * item.quantity).toStringAsFixed(0)}',
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
                             ],
@@ -176,7 +176,7 @@ class TableDetailScreen extends StatelessWidget {
                         children: [
                           const Text('Total Amount', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15)),
                           Text(
-                            'â‚¹${activeOrder.totalAmount.toStringAsFixed(0)}',
+                            '₹${activeOrder.totalAmount.toStringAsFixed(0)}',
                             style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: AppColors.darkGreen),
                           ),
                         ],

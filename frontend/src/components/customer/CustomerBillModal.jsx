@@ -3,7 +3,7 @@ import {
   X, Receipt, Check, CreditCard, QrCode, Wallet, Coins, Percent, Download,
   Share2, Sparkles, AlertCircle, Printer, Tag, ShieldCheck, ChevronRight, Lock, Gift, Users, Utensils
 } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, getQrImageUrl } from '../../services/api';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 import { onSocketEvent } from '../../services/socket';
 import { clearTableSessionStorage } from '../../utils/orderUtils';
@@ -1046,7 +1046,7 @@ export default function CustomerBillModal({
                         boxSizing: 'border-box'
                       }}>
                         <img
-                          src={branding?.paymentQr || branding?.upiQr || `https://api.qrserver.com/v1/create-qr-code/?size=250x250&margin=8&data=${encodeURIComponent('upi://pay?pa=' + (branding?.upiId || 'flavorakitchen@upi') + '&pn=' + (branding?.brandName || 'Flavora Kitchen') + '&am=' + grandTotal + '&tn=Order_' + (activeOrder?.orderId || activeOrder?._id || '') + '&cu=INR')}`}
+                          src={branding?.paymentQr || branding?.upiQr || getQrImageUrl('upi://pay?pa=' + (branding?.upiId || 'flavorakitchen@upi') + '&pn=' + (branding?.brandName || 'Flavora Kitchen') + '&am=' + grandTotal + '&tn=Order_' + (activeOrder?.orderId || activeOrder?._id || '') + '&cu=INR', 250)}
                           alt="Restaurant Custom UPI Payment QR Code"
                           style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '8px', display: 'block' }}
                         />

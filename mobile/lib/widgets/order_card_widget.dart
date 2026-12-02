@@ -163,12 +163,12 @@ class OrderCardWidget extends StatelessWidget {
                                 else if (isReady)
                                   const Text(' \u2022 \u{1F7E2} READY TO SERVE', style: TextStyle(fontSize: 10, color: Color(0xFF166534), fontWeight: FontWeight.bold))
                                 else
-                                  const Text(' â€¢ â³ Cooking', style: TextStyle(fontSize: 10, color: Color(0xFFD97706), fontWeight: FontWeight.w600)),
+                                  const Text(' • Cooking', style: TextStyle(fontSize: 10, color: Color(0xFFD97706), fontWeight: FontWeight.w600)),
                               ],
                             ),
                           ),
                           Text(
-                            'â‚¹${(item.price * item.quantity).toStringAsFixed(0)}',
+                            '₹${(item.price * item.quantity).toStringAsFixed(0)}',
                             style: TextStyle(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
@@ -236,7 +236,7 @@ class OrderCardWidget extends StatelessWidget {
                                 border: Border.all(color: const Color(0xFFFDE047)),
                               ),
                               child: Text(
-                                '${order.paymentMethod.isNotEmpty ? order.paymentMethod.toUpperCase() : "UPI"} â€¢ â‚¹${(order.totalAmount > 0 ? order.totalAmount : order.netTotal).toStringAsFixed(0)}',
+                                '${order.paymentMethod.isNotEmpty ? order.paymentMethod.toUpperCase() : "UPI"} • ₹${(order.totalAmount > 0 ? order.totalAmount : order.netTotal).toStringAsFixed(0)}',
                                 style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFB45309)),
                               ),
                             ),
@@ -466,7 +466,7 @@ class OrderCardWidget extends StatelessWidget {
                       Icon(Icons.hourglass_top_rounded, color: Color(0xFFD97706), size: 16),
                       SizedBox(width: 6),
                       Text(
-                        'Bill Generated â€¢ Awaiting Customer Payment',
+                        'Bill Generated • Awaiting Customer Payment',
                         style: TextStyle(
                           color: Color(0xFFD97706),
                           fontWeight: FontWeight.bold,

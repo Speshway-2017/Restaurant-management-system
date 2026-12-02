@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 import '../constants/api_constants.dart';
+import '../storage/storage_service.dart';
 import '../../models/user_model.dart';
 
 class SocketService {
@@ -15,14 +16,19 @@ class SocketService {
   static socket_io.Socket? get socket => _socket;
   static bool get isConnected => _socket?.connected ?? false;
 
-  static void initSocket({
+  static Future<void> initSocket({
     UserModel? user,
     bool isCheckedIn = true,
     Function(Map<String, dynamic>)? onOrderCreated,
     Function(Map<String, dynamic>)? onOrderUpdated,
     Function(Map<String, dynamic>)? onChefReady,
     Function(Map<String, dynamic>)? onTableUpdated,
-  }) {
+  }) async {
+    final token = await StorageService.getToken();
+    if (token == null || token.isEmpty) {
+      return;
+    }
+
     if (user != null) _currentUser = user;
     _isCheckedIn = isCheckedIn;
 
@@ -53,6 +59,7 @@ class SocketService {
     _socket = socket_io.io(targetUrl, socket_io.OptionBuilder()
       .setPath('/socket.io')
       .setTransports(transports)
+      .setAuth({'token': token})
       .enableAutoConnect()
       .enableReconnection()
       .setReconnectionAttempts(15)
