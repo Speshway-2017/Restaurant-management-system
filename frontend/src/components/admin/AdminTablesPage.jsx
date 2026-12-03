@@ -203,14 +203,14 @@ export default function AdminTablesPage() {
   const getTableQrRedirectUrl = (tbl) => {
     if (!tbl) return getTableMenuUrl('T-01');
     if (tbl.customQrUrl && tbl.customQrUrl.trim() !== '') return tbl.customQrUrl;
-    return getTableMenuUrl(tbl.num || 'T-01');
+    return getTableMenuUrl(tbl.num || 'T-01', tbl.qrToken || '');
   };
 
   // Print Single Table Standee
   const handlePrintSingleQr = (tbl) => {
     const targetTable = tbl || selectedQrTable;
     if (!targetTable) return;
-    const targetLink = getTableMenuUrl(targetTable.num);
+    const targetLink = getTableMenuUrl(targetTable.num, targetTable.qrToken || '');
     const qrSrc = targetTable.customQrUrl || getQrImageUrl(targetLink, 400);
 
     const restName = brandName || 'Flavora Kitchen';
@@ -388,7 +388,7 @@ export default function AdminTablesPage() {
     }
 
     const cardsHtml = tablesList.map(tbl => {
-      const targetLink = getTableMenuUrl(tbl.num);
+      const targetLink = getTableMenuUrl(tbl.num, tbl.qrToken || '');
       const qrSrc = tbl.customQrUrl || getQrImageUrl(targetLink, 360);
       return `
         <div class="standee-wrapper">

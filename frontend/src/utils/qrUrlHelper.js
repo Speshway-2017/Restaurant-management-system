@@ -38,10 +38,14 @@ export const getFrontendBaseUrl = () => {
  * @param {string} tableNum - The table identifier, e.g. 'T-02'
  * @returns {string} Fully-qualified URL, e.g. 'https://restaurant.speshway.site/menu?table=T-02'
  */
-export const getTableMenuUrl = (tableNum) => {
+export const getTableMenuUrl = (tableNum, qrToken = '') => {
   const cleanTableNum = String(tableNum || 'T-01').trim();
   const baseUrl = getFrontendBaseUrl();
-  return `${baseUrl}/?table=${encodeURIComponent(cleanTableNum)}`;
+  const baseMenuUrl = `${baseUrl}/?table=${encodeURIComponent(cleanTableNum)}`;
+  if (qrToken && String(qrToken).trim()) {
+    return `${baseMenuUrl}&qrToken=${encodeURIComponent(String(qrToken).trim())}`;
+  }
+  return baseMenuUrl;
 };
 
 /**

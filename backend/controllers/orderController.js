@@ -9,7 +9,8 @@ const {
   notifyChefReady,
   notifyWaiterAccepted,
   notifyWaiterServing,
-  notifyWaiterServed
+  notifyWaiterServed,
+  notifyAssistanceUpdated
 } = require('../socket');
 
 const getOrders = async (req, res) => {
@@ -31,12 +32,36 @@ const getOrders = async (req, res) => {
           { managerId: { $exists: false } }
         ];
       } else if (userRole.includes('waiter') || userRole.includes('chef') || userRole.includes('receptionist')) {
+        const andConditions = [];
         if (req.user.managerId) {
-          query.$or = [
-            { managerId: req.user.managerId.toString() },
-            { managerId: { $in: ['', null, undefined] } },
-            { managerId: { $exists: false } }
-          ];
+          andConditions.push({
+            $or: [
+              { managerId: req.user.managerId.toString() },
+              { managerId: { $in: ['', null, undefined] } },
+              { managerId: { $exists: false } }
+            ]
+          });
+        }
+        // Waiter sees only their own / assigned-table real-time active orders
+        if (userRole.includes('waiter')) {
+          const Table = require('../models/Table');
+          const assignedTables = await Table.find({
+            assignedWaiterId: req.user._id.toString()
+          }).select('number name').lean();
+          const assignedTableNums = [...new Set(
+            assignedTables.flatMap((t) => [t.number, t.name]).filter(Boolean)
+          )];
+          const waiterOr = [{ waiterId: req.user._id.toString() }];
+          if (assignedTableNums.length > 0) {
+            waiterOr.push({ table: { $in: assignedTableNums } });
+          }
+          andConditions.push({ $or: waiterOr });
+          query.status = { $nin: ['Completed', 'Cancelled', 'Expired'] };
+        }
+        if (andConditions.length === 1) {
+          Object.assign(query, andConditions[0]);
+        } else if (andConditions.length > 1) {
+          query.$and = andConditions;
         }
         // Receptionist sees today's orders only
         if (userRole.includes('receptionist')) {
@@ -83,7 +108,20 @@ const getOrders = async (req, res) => {
 const createOrder = async (req, res) => {
   try {
     const orderData = { ...req.body };
+    // Never trust client-supplied identity, pricing, or payment/order status
+    delete orderData.userId;
+    delete orderData.managerId;
+    delete orderData.status;
+    delete orderData.payment;
+    delete orderData.paymentStatus;
+    delete orderData.total;
+    delete orderData.subtotal;
+    delete orderData.grandTotal;
+    delete orderData.discountAmount;
+    delete orderData.gstAmount;
+
     if (req.user) {
+      orderData.userId = req.user._id.toString();
       const userRole = (req.user.role || '').toLowerCase();
       if (userRole.includes('manager')) {
         orderData.managerId = req.user._id.toString();
@@ -206,6 +244,10 @@ const callWaiter = async (req, res) => {
       createdAt: new Date()
     });
 
+    try {
+      notifyAssistanceUpdated(newAssistance);
+    } catch (e) {}
+
     return successResponse(res, newAssistance, `Service request sent to Waiter for Table ${cleanTable}`);
   } catch (error) {
     return errorResponse(res, error.message, 400);
@@ -230,6 +272,11 @@ const updateAssistanceStatus = async (req, res) => {
     if (status === 'RESOLVED') updateData.resolvedAt = new Date();
 
     const updated = await AssistanceRequest.findByIdAndUpdate(id, updateData, { new: true });
+    if (updated) {
+      try {
+        notifyAssistanceUpdated(updated);
+      } catch (e) {}
+    }
     return successResponse(res, updated, `Assistance request updated to ${status}`);
   } catch (error) {
     return errorResponse(res, error.message, 400);
@@ -622,8 +669,8 @@ const waiterAcceptOrder = async (req, res) => {
       return errorResponse(res, 'Order has already been served.', 400);
     }
 
-    const waiterIdVal = req.user ? req.user._id.toString() : (req.body.waiterId || '');
-    const waiterNameVal = req.user ? req.user.name : (req.body.waiterName || 'Waiter');
+    const waiterIdVal = req.user._id.toString();
+    const waiterNameVal = req.user.name || 'Waiter';
 
     order.waiterId = waiterIdVal;
     order.waiterName = waiterNameVal;

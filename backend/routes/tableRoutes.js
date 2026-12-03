@@ -3,7 +3,7 @@ const { z } = require('zod');
 const router = express.Router();
 const { protect, optionalAuth, requireRole } = require('../middleware/authMiddleware');
 const { validate, objectIdParam } = require('../middleware/validate');
-const { getTables, createTable, updateTableStatus, updateTableByNumber, deleteTable, generateTableQr, generateQrImage, assignWaiter } = require('../controllers/tableController');
+const { getTables, createTable, updateTableStatus, updateTableByNumber, deleteTable, generateTableQr, generateQrImage, assignWaiter, verifyTableQr } = require('../controllers/tableController');
 
 const createTableSchema = z.object({
   number: z.string().trim().min(1).max(32).optional(),
@@ -39,6 +39,7 @@ router.get('/', getTables);
 router.post('/', protect, requireRole('Admin', 'Manager', 'Resto Manager'), validate({ body: createTableSchema }), createTable);
 router.post('/generate-qr', protect, requireRole('Admin', 'Manager', 'Resto Manager'), validate({ body: generateQrSchema }), generateTableQr);
 router.get('/qr-image', generateQrImage);
+router.get('/verify-qr', verifyTableQr);
 router.get('/qr/:tableNum', protect, requireRole('Admin', 'Manager', 'Resto Manager'), generateTableQr);
 router.patch('/assign-waiter/:tableNum', protect, requireRole('Admin', 'Manager', 'Resto Manager', 'Receptionist', 'Waiter'), validate({ body: assignWaiterSchema }), assignWaiter);
 router.put('/number/:tableNum', protect, requireRole('Admin', 'Manager', 'Resto Manager', 'Receptionist', 'Waiter'), validate({ body: updateTableSchema }), updateTableByNumber);

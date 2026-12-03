@@ -58,26 +58,17 @@ export default function AdminGalleryPage({ isEmbedded = false }) {
       return;
     }
     setIsUploading(true);
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const base64 = e.target.result;
-      try {
-        const res = await api.uploadImage(base64, 'gallery');
-        if (res && res.url) {
-          setFormData(prev => ({ ...prev, src: res.url }));
-          showToast('✓ Image uploaded successfully!');
-        } else {
-          setFormData(prev => ({ ...prev, src: base64 }));
-          showToast('✓ Image attached!');
-        }
-      } catch (err) {
-        setFormData(prev => ({ ...prev, src: base64 }));
-        showToast('✓ Image attached!');
-      } finally {
-        setIsUploading(false);
+    try {
+      const res = await api.uploadImage(file);
+      if (res && res.url) {
+        setFormData(prev => ({ ...prev, src: res.url }));
+        showToast('✓ Image uploaded to Cloudinary!');
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      showToast(`⚠️ Upload failed: ${err.message}`);
+    } finally {
+      setIsUploading(false);
+    }
   };
 
   const handleDragOver = (e) => {

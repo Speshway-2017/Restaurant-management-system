@@ -7,6 +7,7 @@ import {
   Boxes, Flame, UtensilsCrossed
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS, STAFF_SYNC_EVENTS } from '../../services/socket';
 
 export default function AdminDashboardHome({ setActiveTab }) {
   const [chartTimeRange, setChartTimeRange] = useState('30 Days');
@@ -49,6 +50,10 @@ export default function AdminDashboardHome({ setActiveTab }) {
 
   useEffect(() => {
     fetchDashboardData();
+    return subscribeSocketEvents(
+      [...ORDER_SYNC_EVENTS, ...TABLE_SYNC_EVENTS, ...STAFF_SYNC_EVENTS, 'payment_updated', 'payment_created', 'inventory_updated'],
+      fetchDashboardData
+    );
   }, []);
 
   // Calculate Dynamic Revenue & Order Totals from DB

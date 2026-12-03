@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../models/user_model.dart';
 import '../core/network/api_client.dart';
@@ -11,6 +12,10 @@ class AuthProvider with ChangeNotifier {
   AuthStatus _status = AuthStatus.uninitialized;
   UserModel? _user;
   String? _errorMessage;
+  int _completedMinutesToday = 0;
+  DateTime? _activeLoginAt;
+  Timer? _hoursTicker;
+  Timer? _dbSyncTimer;
 
   AuthStatus get status => _status;
   UserModel? get user => _user;
@@ -18,16 +23,60 @@ class AuthProvider with ChangeNotifier {
   bool get isAuthenticated => _status == AuthStatus.authenticated;
   bool get isGuestMode => _status == AuthStatus.guest;
 
+  String get liveHoursLogged {
+    if (_activeLoginAt == null && _completedMinutesToday == 0) {
+      final stored = _user?.hoursLogged ?? '';
+      if (stored.isNotEmpty) return stored;
+      return '0h 00m';
+    }
+    int totalMins = _completedMinutesToday;
+    if (_activeLoginAt != null) {
+      final elapsed = DateTime.now().difference(_activeLoginAt!).inMinutes;
+      if (elapsed > 0) totalMins += elapsed;
+    }
+    final h = totalMins ~/ 60;
+    final m = totalMins % 60;
+    return '${h}h ${m.toString().padLeft(2, '0')}m';
+  }
+
+  void _syncHoursTicker() {
+    _hoursTicker?.cancel();
+    _hoursTicker = null;
+    _dbSyncTimer?.cancel();
+    _dbSyncTimer = null;
+    if (_activeLoginAt != null) {
+      _hoursTicker = Timer.periodic(const Duration(seconds: 15), (_) {
+        notifyListeners();
+      });
+      _dbSyncTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+        fetchAttendanceStatus();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _hoursTicker?.cancel();
+    _dbSyncTimer?.cancel();
+    super.dispose();
+  }
+
   AuthProvider() {
     _initAuth();
   }
 
   Future<void> _initAuth() async {
+    await ApiConstants.ensureDebugBaseUrl();
     final token = await StorageService.getToken();
+    final refreshToken = await StorageService.getRefreshToken();
     final savedUser = await StorageService.getUser();
     final isGuest = await StorageService.isGuestMode();
 
-    if (token != null && token.isNotEmpty && savedUser != null) {
+    final hasSession = ((token != null && token.isNotEmpty) ||
+            (refreshToken != null && refreshToken.isNotEmpty)) &&
+        savedUser != null;
+
+    if (hasSession) {
       final role = savedUser.role.toString().trim().toLowerCase();
       if (role != 'waiter') {
         await StorageService.clearSession();
@@ -41,9 +90,12 @@ class AuthProvider with ChangeNotifier {
       _user = savedUser;
       _status = AuthStatus.authenticated;
       notifyListeners();
-      // Silently refresh profile from backend
+      // Silently refresh profile and real-time attendance hours from backend
       try {
-        await refreshProfile();
+        await Future.wait([
+          refreshProfile(),
+          fetchAttendanceStatus(),
+        ]);
       } catch (_) {}
     } else if (isGuest) {
       _user = null;
@@ -80,6 +132,40 @@ class AuthProvider with ChangeNotifier {
     notifyListeners();
 
     try {
+      await ApiConstants.ensureDebugBaseUrl(force: true);
+
+      // Verify backend and database availability before attempting login
+      try {
+        final healthRes = await ApiClient.get(ApiConstants.health);
+        if (healthRes is Map && healthRes['database'] == 'disconnected') {
+          _errorMessage = 'Database is currently unavailable. Please try again.';
+          _status = AuthStatus.unauthenticated;
+          notifyListeners();
+          return false;
+        }
+      } catch (healthErr) {
+        final msg = healthErr.toString().replaceAll('Exception: ', '');
+        if (msg.toLowerCase().contains('database is unavailable') ||
+            msg.toLowerCase().contains('disconnected')) {
+          _errorMessage = msg;
+          _status = AuthStatus.unauthenticated;
+          notifyListeners();
+          return false;
+        }
+        // Fallback check if server doesn't expose /api/health yet
+        try {
+          await ApiClient.get(ApiConstants.getSettings);
+        } catch (settingsErr) {
+          final sMsg = settingsErr.toString().replaceAll('Exception: ', '');
+          _errorMessage = sMsg.isNotEmpty
+              ? sMsg
+              : 'Backend or database is unavailable. Please try again.';
+          _status = AuthStatus.unauthenticated;
+          notifyListeners();
+          return false;
+        }
+      }
+
       final res = await ApiClient.post(ApiConstants.login, body: {
         'email': email.trim(),
         'password': password,
@@ -124,6 +210,7 @@ class AuthProvider with ChangeNotifier {
           _user = userObj;
           _status = AuthStatus.authenticated;
           notifyListeners();
+          await fetchAttendanceStatus();
           return true;
         }
       }
@@ -191,14 +278,29 @@ class AuthProvider with ChangeNotifier {
       if (res is Map<String, dynamic> && _user != null) {
         final isCheckedIn = res['isCheckedIn'] == true || res['status'] == 'available' || res['dutyStatus'] == 'LOGGED_IN';
         final statusStr = isCheckedIn ? 'Present' : 'Checked Out';
-        if (_user!.attendanceStatus != statusStr) {
+
+        if (res['completedMinutesToday'] != null) {
+          _completedMinutesToday = int.tryParse(res['completedMinutesToday'].toString()) ?? _completedMinutesToday;
+        }
+        final activeLoginStr = res['activeLoginAt']?.toString() ??
+            (res['activeSession'] is Map ? (res['activeSession'] as Map)['loginAt']?.toString() : null);
+        if (isCheckedIn && activeLoginStr != null && activeLoginStr.isNotEmpty) {
+          _activeLoginAt = DateTime.tryParse(activeLoginStr)?.toLocal();
+        } else if (!isCheckedIn) {
+          _activeLoginAt = null;
+        }
+        _syncHoursTicker();
+
+        final formattedLogged = res['todayLoggedFormatted']?.toString() ?? liveHoursLogged;
+        if (_user!.attendanceStatus != statusStr || _user!.hoursLogged != formattedLogged) {
           _user = UserModel.fromJson({
             ..._user!.toJson(),
             'attendanceStatus': statusStr,
+            'hoursLogged': formattedLogged,
           });
           await StorageService.saveUser(_user!);
-          notifyListeners();
         }
+        notifyListeners();
       }
     } catch (e) {
       if (kDebugMode) {
@@ -243,12 +345,15 @@ class AuthProvider with ChangeNotifier {
     }
 
     try {
-      final res = await ApiClient.post(ApiConstants.staffCheckIn);
+      final res = await ApiClient.post(ApiConstants.staffCheckIn, body: {});
       if (kDebugMode) {
         print('[Attendance] Check IN response: $res');
       }
 
       if (res is Map<String, dynamic> && (res['success'] == true || res['attendance'] != null)) {
+        final attLoginAt = res['attendance'] is Map ? (res['attendance'] as Map)['loginAt']?.toString() : null;
+        _activeLoginAt = (attLoginAt != null ? DateTime.tryParse(attLoginAt)?.toLocal() : null) ?? DateTime.now();
+        _syncHoursTicker();
         if (_user != null) {
           final nowStr = _formatCurrentTime();
           _user = UserModel.fromJson({
@@ -260,6 +365,7 @@ class AuthProvider with ChangeNotifier {
         }
         SocketService.updateCheckInStatus(true);
         notifyListeners();
+        await fetchAttendanceStatus();
         return true;
       } else {
         _errorMessage = (res is Map && res.containsKey('message')) ? res['message'] : 'Check IN failed';
@@ -285,12 +391,18 @@ class AuthProvider with ChangeNotifier {
     }
 
     try {
-      final res = await ApiClient.post(ApiConstants.staffCheckOut);
+      final res = await ApiClient.post(ApiConstants.staffCheckOut, body: {});
       if (kDebugMode) {
         print('[Attendance] Check OUT response: $res');
       }
 
       if (res is Map<String, dynamic> && (res['success'] == true || res['attendance'] != null)) {
+        if (_activeLoginAt != null) {
+          final elapsed = DateTime.now().difference(_activeLoginAt!).inMinutes;
+          if (elapsed > 0) _completedMinutesToday += elapsed;
+        }
+        _activeLoginAt = null;
+        _syncHoursTicker();
         if (_user != null) {
           final nowStr = _formatCurrentTime();
           _user = UserModel.fromJson({
@@ -302,6 +414,7 @@ class AuthProvider with ChangeNotifier {
         }
         SocketService.updateCheckInStatus(false);
         notifyListeners();
+        await fetchAttendanceStatus();
         return true;
       } else {
         _errorMessage = (res is Map && res.containsKey('message')) ? res['message'] : 'Check OUT failed';
@@ -327,6 +440,12 @@ class AuthProvider with ChangeNotifier {
   }
 
   Future<void> logout() async {
+    _hoursTicker?.cancel();
+    _hoursTicker = null;
+    _dbSyncTimer?.cancel();
+    _dbSyncTimer = null;
+    _completedMinutesToday = 0;
+    _activeLoginAt = null;
     SocketService.disconnect();
     await StorageService.clearSession();
     _user = null;

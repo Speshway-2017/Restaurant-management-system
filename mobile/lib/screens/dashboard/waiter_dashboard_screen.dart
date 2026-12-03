@@ -1600,6 +1600,17 @@ class _ProfilePopupModalState extends State<_ProfilePopupModal> {
                           );
                         }
                       }
+                      if (mounted && !success) {
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              authProvider.errorMessage ??
+                                  'Unable to update availability right now.',
+                            ),
+                            backgroundColor: const Color(0xFFDC2626),
+                          ),
+                        );
+                      }
                       if (mounted) {
                         setState(() => _isUpdatingShift = false);
                       }

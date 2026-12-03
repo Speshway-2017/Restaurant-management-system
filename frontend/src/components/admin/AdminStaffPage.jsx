@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Users, Plus, ShieldCheck, Clock, CheckCircle2, Search, Trash2, X, UserCheck, Shield, Eye, EyeOff, MoreVertical, Ban, Utensils, ClipboardList, ChefHat, AlertCircle } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, STAFF_SYNC_EVENTS } from '../../services/socket';
 
 export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
   const isManagerMode = subTab === 'staff-shifts';
@@ -13,6 +14,7 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
   const [showPassword, setShowPassword] = useState(false);
   const [toastMessage, setToastMessage] = useState(null);
   const [phoneWarning, setPhoneWarning] = useState('');
+  const [deletionRequests, setDeletionRequests] = useState([]);
 
   useEffect(() => {
     const handleOutsideClick = () => {
@@ -177,9 +179,38 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
     });
   };
 
+  const fetchDeletionRequests = () => {
+    if (isManagerMode) return;
+    api.getAccountDeletionRequests()
+      .then((list) => {
+        if (Array.isArray(list)) setDeletionRequests(list);
+      })
+      .catch(() => {});
+  };
+
   useEffect(() => {
     fetchStaff();
+    fetchDeletionRequests();
+    return subscribeSocketEvents([...STAFF_SYNC_EVENTS, 'account_deletion_updated'], () => {
+      fetchStaff();
+      fetchDeletionRequests();
+    });
   }, []);
+
+  const handleReviewDeletion = async (reqItem, action) => {
+    const label = action === 'APPROVE'
+      ? `Approve deletion and permanently delete ${reqItem.name || reqItem.email}'s account?`
+      : `Reject account deletion request for ${reqItem.name || reqItem.email}?`;
+    if (!window.confirm(label)) return;
+    try {
+      await api.reviewAccountDeletionRequest(reqItem._id, action);
+      showToast(action === 'APPROVE' ? 'Account deletion approved & user removed.' : 'Deletion request rejected.');
+      fetchDeletionRequests();
+      fetchStaff();
+    } catch (err) {
+      showToast(`Action failed: ${err.message}`);
+    }
+  };
 
   const showToast = (msg) => {
     setToastMessage(msg);
@@ -491,6 +522,51 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
           <span>{isManagerMode ? 'Add Staff Member' : 'Add Manager'}</span>
         </button>
       </div>
+
+      {/* Pending Account Deletion Requests (Admin Approval Queue) */}
+      {!isManagerMode && deletionRequests.some(r => r.status === 'PENDING') && (
+        <div className="admin-card mb-3" style={{ borderLeft: '4px solid #DC2626', padding: '1rem 1.25rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, color: '#991B1B', fontSize: '0.95rem', marginBottom: '0.75rem' }}>
+            <AlertCircle size={18} />
+            <span>Pending Account Deletion Requests ({deletionRequests.filter(r => r.status === 'PENDING').length})</span>
+          </div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {deletionRequests.filter(r => r.status === 'PENDING').map((reqItem) => (
+              <div key={reqItem._id} style={{
+                display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between',
+                gap: '0.75rem', padding: '0.75rem 1rem', borderRadius: '10px', backgroundColor: '#FEF2F2', border: '1px solid #FECACA'
+              }}>
+                <div>
+                  <div style={{ fontWeight: 700, color: '#1E293B', fontSize: '0.9rem' }}>
+                    {reqItem.name || 'Staff Member'} <span style={{ color: '#64748B', fontWeight: 500 }}>({reqItem.role} • {reqItem.email})</span>
+                  </div>
+                  <div style={{ fontSize: '0.82rem', color: '#7F1D1D', marginTop: '0.2rem' }}>
+                    <strong>Reason:</strong> {reqItem.reason}
+                  </div>
+                </div>
+                <div style={{ display: 'flex', gap: '0.5rem' }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ backgroundColor: '#FFFFFF', color: '#475569', border: '1px solid #CBD5E1', padding: '0.4rem 0.8rem', fontSize: '0.8rem' }}
+                    onClick={() => handleReviewDeletion(reqItem, 'REJECT')}
+                  >
+                    Reject
+                  </button>
+                  <button
+                    type="button"
+                    className="btn"
+                    style={{ backgroundColor: '#DC2626', color: '#FFFFFF', padding: '0.4rem 0.85rem', fontSize: '0.8rem' }}
+                    onClick={() => handleReviewDeletion(reqItem, 'APPROVE')}
+                  >
+                    Approve & Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Search & Filter Bar */}
       <div className="admin-card mb-3" style={{ padding: '0.65rem 1.25rem' }}>
@@ -956,26 +1032,20 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
                 <label className="form-label" style={{ fontWeight: 700 }}>📄 Staff ID Proof / Document (Cloudinary)</label>
                 <input
                   type="file"
-                  accept="image/*,.pdf"
+                  accept="image/*"
                   onChange={async (e) => {
                     const file = e.target.files?.[0];
                     if (file) {
-                      const reader = new FileReader();
-                      reader.onload = async (event) => {
-                        if (event.target?.result) {
-                          showToast('Uploading document to Cloudinary...');
-                          try {
-                            const res = await api.uploadImage(event.target.result, 'staff_documents');
-                            if (res && res.url) {
-                              setFormData(prev => ({ ...prev, documentUrl: res.url }));
-                              showToast('Document uploaded to Cloudinary!');
-                            }
-                          } catch (err) {
-                            console.warn('Cloudinary document upload failed:', err.message);
-                          }
+                      showToast('Uploading document image to Cloudinary...');
+                      try {
+                        const res = await api.uploadImage(file);
+                        if (res && res.url) {
+                          setFormData(prev => ({ ...prev, documentUrl: res.url }));
+                          showToast('Document uploaded to Cloudinary!');
                         }
-                      };
-                      reader.readAsDataURL(file);
+                      } catch (err) {
+                        showToast(`Upload failed: ${err.message}`);
+                      }
                     }
                   }}
                   className="form-control"

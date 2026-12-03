@@ -12,10 +12,13 @@ const {
   triggerAutoCheckout
 } = require('../controllers/staffAttendanceController');
 
-const attendanceBodySchema = z.object({
-  notes: z.string().trim().max(300).optional(),
-  branch: z.string().trim().max(120).optional()
-}).strict();
+const attendanceBodySchema = z.preprocess(
+  (val) => (val === undefined || val === null ? {} : val),
+  z.object({
+    notes: z.string().trim().max(300).optional(),
+    branch: z.string().trim().max(120).optional()
+  }).strict()
+);
 
 router.post('/in', protect, validate({ body: attendanceBodySchema }), checkIn);
 router.post('/check-in', protect, validate({ body: attendanceBodySchema }), checkIn);

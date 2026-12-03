@@ -249,12 +249,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     children: [
                       // Clean Brand Header
                       Container(
-                        width: 54,
-                        height: 54,
-                        padding: const EdgeInsets.all(8),
+                        width: 96,
+                        height: 96,
+                        padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(22),
                           border: Border.all(
                             color: const Color(0xFFE7DCCF),
                             width: 1,
@@ -272,7 +272,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           fit: BoxFit.contain,
                           errorBuilder: (ctx, err, stack) => const Icon(
                             Icons.restaurant_menu_rounded,
-                            size: 28,
+                            size: 48,
                             color: Color(0xFF0F4D3A),
                           ),
                         ),

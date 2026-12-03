@@ -234,14 +234,24 @@ export default function ManagerTablesPage() {
     window.addEventListener('storage', handleSync);
 
     const unsubResv = onSocketEvent('reservation_created', handleSync);
+    const unsubResvUpd = onSocketEvent('reservation_updated', handleSync);
     const unsubTbl = onSocketEvent('table_updated', handleSync);
     const unsubSess = onSocketEvent('table_session_updated', handleSync);
+    const unsubOrd = onSocketEvent('order_created', handleSync);
+    const unsubOrdUpd = onSocketEvent('order_updated', handleSync);
+    const unsubBill = onSocketEvent('bill_generated', handleSync);
+    const unsubStaff = onSocketEvent('staff_updated', handleSync);
 
     return () => {
       clearInterval(interval);
       if (typeof unsubResv === 'function') unsubResv();
+      if (typeof unsubResvUpd === 'function') unsubResvUpd();
       if (typeof unsubTbl === 'function') unsubTbl();
       if (typeof unsubSess === 'function') unsubSess();
+      if (typeof unsubOrd === 'function') unsubOrd();
+      if (typeof unsubOrdUpd === 'function') unsubOrdUpd();
+      if (typeof unsubBill === 'function') unsubBill();
+      if (typeof unsubStaff === 'function') unsubStaff();
       window.removeEventListener('flavora_tables_updated', handleSync);
       window.removeEventListener('storage', handleSync);
     };
@@ -281,7 +291,7 @@ export default function ManagerTablesPage() {
     setQrModalTab(tbl.customQrUrl ? 'custom' : 'generated');
 
     // Customer menu QR link dynamically generated without port 5173 in production
-    const targetLink = getTableMenuUrl(tbl.num);
+    const targetLink = getTableMenuUrl(tbl.num, tbl.qrToken || '');
     setSelectedQrLink(targetLink);
     const defaultQrImage = getQrImageUrl(targetLink, 360);
     setBackendQrDataUrl(defaultQrImage);
@@ -367,7 +377,7 @@ export default function ManagerTablesPage() {
   const handlePrintSingleQr = (tbl) => {
     const targetTable = tbl || selectedQrTable;
     if (!targetTable) return;
-    const targetLink = getTableMenuUrl(targetTable.num);
+    const targetLink = getTableMenuUrl(targetTable.num, targetTable.qrToken || '');
     const qrSrc = (targetTable.id === selectedQrTable?.id && backendQrDataUrl)
       ? backendQrDataUrl
       : (targetTable.customQrUrl || getQrImageUrl(targetLink, 400));
@@ -547,7 +557,7 @@ export default function ManagerTablesPage() {
     }
 
     const cardsHtml = tables.map(tbl => {
-      const targetLink = getTableMenuUrl(tbl.num);
+      const targetLink = getTableMenuUrl(tbl.num, tbl.qrToken || '');
       const qrSrc = tbl.customQrUrl || getQrImageUrl(targetLink, 360);
       return `
         <div class="standee-wrapper">
@@ -1501,25 +1511,19 @@ export default function ManagerTablesPage() {
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (file) {
-                          const reader = new FileReader();
-                          reader.onload = async (event) => {
-                            if (event.target?.result) {
-                              setIsUploadingQr(true);
-                              showToast('Uploading custom QR image...');
-                              try {
-                                const res = await api.uploadImage(event.target.result, 'table_qrs');
-                                if (res && res.url) {
-                                  setCustomQrUrlInput(res.url);
-                                  showToast('Custom QR image uploaded to Cloudinary!');
-                                }
-                              } catch (err) {
-                                setCustomQrUrlInput(event.target.result);
-                              } finally {
-                                setIsUploadingQr(false);
-                              }
+                          setIsUploadingQr(true);
+                          showToast('Uploading custom QR image to Cloudinary...');
+                          try {
+                            const res = await api.uploadImage(file);
+                            if (res && res.url) {
+                              setCustomQrUrlInput(res.url);
+                              showToast('Custom QR image uploaded to Cloudinary!');
                             }
-                          };
-                          reader.readAsDataURL(file);
+                          } catch (err) {
+                            showToast(`Upload failed: ${err.message}`);
+                          } finally {
+                            setIsUploadingQr(false);
+                          }
                         }
                       }}
                       className="form-control"

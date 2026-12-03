@@ -6,6 +6,7 @@ import {
   ArrowUpRight, ArrowDownRight, Layers, LayoutGrid, Check, Search, Calendar
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS, STAFF_SYNC_EVENTS } from '../../services/socket';
 
 export default function ManagerDashboardHome({ setActiveTab }) {
   const [selectedOrderModal, setSelectedOrderModal] = useState(null);
@@ -383,10 +384,15 @@ export default function ManagerDashboardHome({ setActiveTab }) {
     window.addEventListener('flavora_tables_updated', syncDashboardData);
     window.addEventListener('flavora_cart_updated', syncDashboardData);
     window.addEventListener('storage', syncDashboardData);
-    const interval = setInterval(syncDashboardData, 3000);
+    const interval = setInterval(syncDashboardData, 10000);
+    const unsubSocket = subscribeSocketEvents(
+      [...ORDER_SYNC_EVENTS, ...TABLE_SYNC_EVENTS, 'payment_updated', 'payment_created'],
+      syncDashboardData
+    );
 
     return () => {
       clearInterval(interval);
+      unsubSocket();
       window.removeEventListener('flavora_tables_updated', syncDashboardData);
       window.removeEventListener('flavora_cart_updated', syncDashboardData);
       window.removeEventListener('storage', syncDashboardData);
@@ -419,9 +425,11 @@ export default function ManagerDashboardHome({ setActiveTab }) {
     fetchStaffLogs();
     window.addEventListener('flavora_staff_updated', fetchStaffLogs);
     window.addEventListener('storage', fetchStaffLogs);
-    const interval = setInterval(fetchStaffLogs, 5000);
+    const interval = setInterval(fetchStaffLogs, 15000);
+    const unsubStaff = subscribeSocketEvents(STAFF_SYNC_EVENTS, fetchStaffLogs);
     return () => {
       clearInterval(interval);
+      unsubStaff();
       window.removeEventListener('flavora_staff_updated', fetchStaffLogs);
       window.removeEventListener('storage', fetchStaffLogs);
     };

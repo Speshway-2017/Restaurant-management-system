@@ -1,12 +1,23 @@
 const InventoryItem = require('../models/InventoryItem');
 const AuditLog = require('../models/AuditLog');
+const { emitDomainEvent } = require('../socket');
 
 const getInventory = async (req, res) => {
   try {
-    const items = await InventoryItem.find({});
+    const items = await InventoryItem.find({}).sort({ createdAt: -1 });
     res.json(items);
   } catch (error) {
     res.status(500).json({ message: error.message });
+  }
+};
+
+const createInventory = async (req, res) => {
+  try {
+    const created = await InventoryItem.create(req.body);
+    emitDomainEvent('inventory_updated', { action: 'created', item: created, id: created._id });
+    res.status(201).json(created);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
   }
 };
 
@@ -16,7 +27,21 @@ const updateInventory = async (req, res) => {
     if (!updated) {
       return res.status(404).json({ message: 'Inventory item not found' });
     }
+    emitDomainEvent('inventory_updated', { item: updated, id: updated._id });
     res.json(updated);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+const deleteInventory = async (req, res) => {
+  try {
+    const deleted = await InventoryItem.findByIdAndDelete(req.params.id);
+    if (!deleted) {
+      return res.status(404).json({ message: 'Inventory item not found' });
+    }
+    emitDomainEvent('inventory_updated', { action: 'deleted', id: req.params.id });
+    res.json({ success: true, message: 'Inventory item deleted' });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
@@ -62,10 +87,11 @@ const decrementInventory = async (req, res) => {
       ip: req.ip || ''
     });
 
+    emitDomainEvent('inventory_updated', { item: updated, id: updated._id });
     return res.json({ success: true, data: updated });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
   }
 };
 
-module.exports = { getInventory, updateInventory, decrementInventory };
+module.exports = { getInventory, createInventory, updateInventory, deleteInventory, decrementInventory };

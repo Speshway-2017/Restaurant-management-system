@@ -1,9 +1,47 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import '../constants/api_constants.dart';
 import '../storage/storage_service.dart';
 
 class ApiClient {
   static final Dio _dio = _createDio();
+  static Future<String?>? _refreshFuture;
+
+  static Future<String?> _performSingleRefresh() {
+    if (_refreshFuture != null) return _refreshFuture!;
+    _refreshFuture = () async {
+      final refresh = await StorageService.getRefreshToken();
+      if (refresh == null || refresh.isEmpty) return null;
+      try {
+        final refreshRes = await Dio().post(
+          '${ApiConstants.baseUrl}/auth/refresh',
+          data: {'refreshToken': refresh},
+        );
+        final payload = refreshRes.data is Map ? (refreshRes.data['data'] ?? refreshRes.data) : null;
+        final newToken = payload is Map ? payload['token']?.toString() : null;
+        final newRefresh = payload is Map ? payload['refreshToken']?.toString() : null;
+        if (newToken != null && newToken.isNotEmpty) {
+          await StorageService.saveToken(newToken);
+          if (newRefresh != null && newRefresh.isNotEmpty) {
+            await StorageService.saveRefreshToken(newRefresh);
+          }
+          return newToken;
+        }
+        return null;
+      } on DioException catch (refreshErr) {
+        final code = refreshErr.response?.statusCode;
+        if (code == 401 || code == 403) {
+          await StorageService.clearSession();
+        }
+        return null;
+      } catch (_) {
+        return null;
+      } finally {
+        _refreshFuture = null;
+      }
+    }();
+    return _refreshFuture!;
+  }
 
   static Dio _createDio() {
     final dio = Dio(
@@ -20,39 +58,42 @@ class ApiClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await StorageService.getToken();
-          if (token != null && token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
+          final isAuthEndpoint = options.path.endsWith('/auth/login') || options.path.endsWith('/auth/refresh');
+          if (!isAuthEndpoint) {
+            try {
+              final token = await StorageService.getToken();
+              if (token != null && token.isNotEmpty) {
+                options.headers['Authorization'] = 'Bearer $token';
+              }
+            } catch (_) {}
           }
           handler.next(options);
         },
         onError: (error, handler) async {
           final req = error.requestOptions;
+          if (kDebugMode &&
+              (error.type == DioExceptionType.connectionError ||
+                  error.type == DioExceptionType.connectionTimeout) &&
+              req.extra['server_failover_retried'] != true) {
+            final previousBase = ApiConstants.baseUrl;
+            final nextBase = await ApiConstants.ensureDebugBaseUrl(force: true);
+            if (nextBase != previousBase && req.path.startsWith(previousBase)) {
+              req.extra['server_failover_retried'] = true;
+              req.path = req.path.replaceFirst(previousBase, nextBase);
+              try {
+                final retried = await dio.fetch(req);
+                return handler.resolve(retried);
+              } catch (_) {}
+            }
+          }
           final isRefreshPath = req.path.endsWith('/auth/refresh') || req.path.endsWith('/auth/login');
           if (error.response?.statusCode == 401 && !isRefreshPath && req.extra['retried'] != true) {
-            final refresh = await StorageService.getRefreshToken();
-            if (refresh != null && refresh.isNotEmpty) {
-              try {
-                final refreshRes = await Dio().post(
-                  '${ApiConstants.baseUrl}/auth/refresh',
-                  data: {'refreshToken': refresh},
-                );
-                final payload = refreshRes.data is Map ? (refreshRes.data['data'] ?? refreshRes.data) : null;
-                final newToken = payload is Map ? payload['token']?.toString() : null;
-                final newRefresh = payload is Map ? payload['refreshToken']?.toString() : null;
-                if (newToken != null && newToken.isNotEmpty) {
-                  await StorageService.saveToken(newToken);
-                  if (newRefresh != null && newRefresh.isNotEmpty) {
-                    await StorageService.saveRefreshToken(newRefresh);
-                  }
-                  req.extra['retried'] = true;
-                  req.headers['Authorization'] = 'Bearer $newToken';
-                  final cloned = await dio.fetch(req);
-                  return handler.resolve(cloned);
-                }
-              } catch (_) {
-                await StorageService.clearSession();
-              }
+            final newToken = await _performSingleRefresh();
+            if (newToken != null && newToken.isNotEmpty) {
+              req.extra['retried'] = true;
+              req.headers['Authorization'] = 'Bearer $newToken';
+              final cloned = await dio.fetch(req);
+              return handler.resolve(cloned);
             }
           }
           handler.next(error);

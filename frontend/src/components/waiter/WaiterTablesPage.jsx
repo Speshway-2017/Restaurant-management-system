@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Table2, Plus, Sparkles, RefreshCw, CheckCircle2, User, Clock, UtensilsCrossed, Eye, X, Bell, DollarSign, AlertCircle, Search, Filter, Receipt, CreditCard, QrCode, Check, Ticket, Coins } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS } from '../../services/socket';
 import { clearTableSessionStorage } from '../../utils/orderUtils';
 import { groupTablesForFloorPlan } from '../../utils/floorPlanUtils';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
@@ -133,13 +134,15 @@ export default function WaiterTablesPage() {
 
   useEffect(() => {
     fetchTablesAndOrders();
-    const interval = setInterval(fetchTablesAndOrders, 4000);
+    const interval = setInterval(fetchTablesAndOrders, 10000);
     window.addEventListener('flavora_tables_updated', fetchTablesAndOrders);
     window.addEventListener('flavora_orders_updated', fetchTablesAndOrders);
     window.addEventListener('storage', fetchTablesAndOrders);
+    const unsubSocket = subscribeSocketEvents([...ORDER_SYNC_EVENTS, ...TABLE_SYNC_EVENTS, 'payment_updated'], fetchTablesAndOrders);
 
     return () => {
       clearInterval(interval);
+      unsubSocket();
       window.removeEventListener('flavora_tables_updated', fetchTablesAndOrders);
       window.removeEventListener('flavora_orders_updated', fetchTablesAndOrders);
       window.removeEventListener('storage', fetchTablesAndOrders);

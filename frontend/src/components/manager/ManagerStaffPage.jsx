@@ -508,6 +508,10 @@ export default function ManagerStaffPage() {
     const unsub1 = onSocketEvent('staffAvailabilityUpdated', handleStaffUpdate);
     const unsub2 = onSocketEvent('staff_attendance_updated', handleStaffUpdate);
     const unsub3 = onSocketEvent('staffAttendanceUpdated', handleStaffUpdate);
+    const unsub4 = onSocketEvent('staff_updated', () => {
+      fetchBackendStaff();
+      fetchCurrentAvailability();
+    });
 
     socket.on('connect', handleReconnect);
 
@@ -515,6 +519,7 @@ export default function ManagerStaffPage() {
       if (unsub1) unsub1();
       if (unsub2) unsub2();
       if (unsub3) unsub3();
+      if (unsub4) unsub4();
       socket.off('connect', handleReconnect);
     };
   }, []);

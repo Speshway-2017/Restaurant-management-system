@@ -94,6 +94,25 @@ app.all(['/socket.io*', '/api/socket.io*'], (req, res) => {
   }
 });
 
+// Backend & Database availability check (used by mobile/web health probes)
+app.get('/api/health', (req, res) => {
+  const mongoose = require('mongoose');
+  const dbConnected = mongoose.connection.readyState === 1;
+  if (!dbConnected) {
+    return res.status(503).json({
+      success: false,
+      status: 'degraded',
+      database: 'disconnected',
+      message: 'Database is unavailable'
+    });
+  }
+  return res.json({
+    success: true,
+    status: 'ok',
+    database: 'connected'
+  });
+});
+
 // Health Check Endpoint
 app.get('/', (req, res) => {
   res.json({
@@ -120,6 +139,7 @@ app.use('/api/reports', require('./routes/reportRoutes'));
 app.use('/api/admin/payments', require('./routes/paymentRoutes'));
 app.use('/api/receptionist', require('./routes/receptionistRoutes'));
 app.use('/api/feedback', require('./routes/feedbackRoutes'));
+app.use('/api/account-deletion', require('./routes/accountDeletionRoutes'));
 
 // Global Error Handler
 app.use(errorHandler);

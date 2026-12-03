@@ -136,6 +136,10 @@ const verifyPayment = async (req, res) => {
     order.paidAt = new Date();
     await order.save();
 
+    const { notifyPaymentUpdated, notifyOrderStatusUpdated } = require('../socket');
+    notifyPaymentUpdated({ orderId: order.orderId || order._id, status: 'PAID', amount: order.grandTotal || order.total });
+    notifyOrderStatusUpdated(order, { paymentStatus: 'Paid' });
+
     return res.json({ success: true, data: order, message: 'Payment verified successfully' });
   } catch (error) {
     return res.status(500).json({ success: false, message: error.message });
@@ -184,6 +188,10 @@ const handlePaymentWebhook = async (req, res) => {
     order.paymentStatus = 'Paid';
     order.paidAt = order.paidAt || new Date();
     await order.save();
+
+    const { notifyPaymentUpdated, notifyOrderStatusUpdated } = require('../socket');
+    notifyPaymentUpdated({ orderId: order.orderId || order._id, status: 'PAID', amount: order.grandTotal || order.total });
+    notifyOrderStatusUpdated(order, { paymentStatus: 'Paid' });
 
     return res.json({ success: true, message: 'Webhook processed' });
   } catch (error) {

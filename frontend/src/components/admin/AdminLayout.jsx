@@ -7,6 +7,7 @@ import {
   Globe, Star
 } from 'lucide-react';
 import PowerOffSlide from '../PowerOffSlide';
+import { performLogout } from '../../services/api';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 
 // Import Admin Sub-pages
@@ -578,15 +579,9 @@ export default function AdminLayout({ setActivePage }) {
                       <PowerOffSlide
                         duration={1500}
                         label="Logout"
-                        onPowerOff={() => {
+                        onPowerOff={async () => {
                           setUserMenuOpen(false);
-                          sessionStorage.removeItem('flavora_auth_token');
-                          sessionStorage.removeItem('flavora_logged_in');
-                          sessionStorage.removeItem('flavora_user_role');
-                          localStorage.removeItem('flavora_auth_token');
-                          localStorage.removeItem('flavora_logged_in');
-                          localStorage.removeItem('flavora_user_role');
-                          localStorage.setItem('flavora_active_page', 'home');
+                          await performLogout();
                           window.history.pushState({}, '', '/');
                           setActivePage('home');
                         }}

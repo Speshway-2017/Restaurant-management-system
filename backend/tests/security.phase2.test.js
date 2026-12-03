@@ -19,6 +19,7 @@ let adminSecret;
 
 const PUBLIC_ALLOWLIST = new Set([
   'GET /',
+  'GET /api/health',
   'POST /api/auth/login',
   'POST /api/auth/refresh',
   'POST /api/auth/forgot-password',
@@ -30,6 +31,7 @@ const PUBLIC_ALLOWLIST = new Set([
   'POST /api/orders/:id/verify-payment',
   'GET /api/tables',
   'GET /api/tables/qr-image',
+  'GET /api/tables/verify-qr',
   'POST /api/reservations',
   'POST /api/coupons/validate',
   'GET /api/settings',
@@ -260,5 +262,58 @@ describe('Phase 2 Security Foundation', () => {
 
     await expect(AuditLog.deleteMany({})).rejects.toThrow(/append-only/i);
     await expect(AuditLog.updateOne({ _id: couponLog._id }, { $set: { action: 'TAMPERED' } })).rejects.toThrow(/append-only/i);
+  });
+
+  test('Waiter account deletion requires reason and Admin approval before deleting User', async () => {
+    const targetWaiter = await User.create({
+      name: 'Delete Me Waiter',
+      email: 'deleteme@phase2.local',
+      password: 'StrongWaiterPassword!123',
+      role: 'Waiter'
+    });
+    const wToken = generateToken(targetWaiter._id, targetWaiter.role, 0);
+
+    const adminUser = await User.findOne({ email: 'admin@phase2.local' });
+    const aToken = generateToken(adminUser._id, adminUser.role, adminUser.tokenVersion || 0);
+
+    // Waiter submits deletion request with reason
+    const reqRes = await request(app)
+      .post('/api/account-deletion/request')
+      .set('Authorization', `Bearer ${wToken}`)
+      .send({ reason: 'Leaving the branch' });
+    expect(reqRes.status).toBe(201);
+    const reqId = reqRes.body.data._id;
+
+    // Waiter cannot approve their own deletion (403)
+    const selfApprove = await request(app)
+      .patch(`/api/account-deletion/${reqId}/review`)
+      .set('Authorization', `Bearer ${wToken}`)
+      .send({ action: 'APPROVE' });
+    expect(selfApprove.status).toBe(403);
+
+    // User still exists before Admin approval
+    expect(await User.findById(targetWaiter._id)).toBeTruthy();
+
+    // Admin approves deletion -> User deleted from MongoDB
+    const adminApprove = await request(app)
+      .patch(`/api/account-deletion/${reqId}/review`)
+      .set('Authorization', `Bearer ${aToken}`)
+      .send({ action: 'APPROVE' });
+    expect(adminApprove.status).toBe(200);
+    expect(await User.findById(targetWaiter._id)).toBeNull();
+  });
+
+  test('Table QR verification rejects tampered table number (403) and accepts valid signed token (200)', async () => {
+    const { signTableQrToken } = require('../controllers/tableController');
+    const t1Token = signTableQrToken('T-01');
+
+    const okRes = await request(app).get(`/api/tables/verify-qr?table=T-01&qrToken=${t1Token}`);
+    expect(okRes.status).toBe(200);
+    expect(okRes.body.valid).toBe(true);
+
+    // Changing table number to T-02 while keeping T-01's token must be rejected
+    const tamperedRes = await request(app).get(`/api/tables/verify-qr?table=T-02&qrToken=${t1Token}`);
+    expect(tamperedRes.status).toBe(403);
+    expect(tamperedRes.body.valid).toBe(false);
   });
 });

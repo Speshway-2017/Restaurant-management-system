@@ -18,12 +18,59 @@ let inMemoryAccessToken = '';
 
 export const setAuthToken = (token) => {
   inMemoryAccessToken = token ? String(token) : '';
+  if (typeof window !== 'undefined' && inMemoryAccessToken) {
+    window.dispatchEvent(new Event('flavora_auth_token_updated'));
+  }
 };
 
 export const getAuthToken = () => inMemoryAccessToken;
 
 export const clearAuthToken = () => {
   inMemoryAccessToken = '';
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('flavora_auth_cleared'));
+  }
+};
+
+export const clearLocalSession = () => {
+  clearAuthToken();
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem('flavora_auth_token');
+    sessionStorage.removeItem('flavora_logged_in');
+    sessionStorage.removeItem('flavora_user_role');
+    sessionStorage.removeItem('flavora_user_data');
+    localStorage.removeItem('flavora_auth_token');
+    localStorage.removeItem('flavora_logged_in');
+    localStorage.removeItem('flavora_user_role');
+    localStorage.removeItem('flavora_user_data');
+    localStorage.removeItem('flavora_profile_manager');
+    localStorage.removeItem('flavora_profile_chef');
+    localStorage.removeItem('flavora_profile_receptionist');
+    localStorage.removeItem('flavora_profile_admin');
+    localStorage.setItem('flavora_active_page', 'home');
+  } catch (e) {}
+};
+
+export const performLogout = async ({ callApi = true, broadcast = true } = {}) => {
+  if (callApi) {
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(inMemoryAccessToken ? { Authorization: `Bearer ${inMemoryAccessToken}` } : {})
+        }
+      });
+    } catch (e) {}
+  }
+  clearLocalSession();
+  if (broadcast && typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('flavora_logout_sync', String(Date.now()));
+    } catch (e) {}
+  }
 };
 
 export const getQrImageUrl = (data, size = 360) => {
@@ -35,7 +82,7 @@ export const getQrImageUrl = (data, size = 360) => {
 
 let refreshPromise = null;
 
-const refreshAccessToken = async () => {
+export const refreshAccessToken = async () => {
   if (!refreshPromise) {
     refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
       method: 'POST',
@@ -98,7 +145,9 @@ const request = async (endpoint, options = {}) => {
           }
         });
       } catch (_) {
-        // Fall through to normal 401 error
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('flavora_session_expired'));
+        }
       }
     }
 
@@ -276,7 +325,9 @@ export const api = {
 
   // Inventory API
   getInventory: () => request('/inventory'),
+  createInventory: (data) => request('/inventory', { method: 'POST', body: JSON.stringify(data) }),
   updateInventory: (id, data) => request(`/inventory/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteInventory: (id) => request(`/inventory/${id}`, { method: 'DELETE' }),
 
   // Coupons API
   getCoupons: () => request('/coupons'),
@@ -380,6 +431,7 @@ export const api = {
 
   // Table QR & Management API
   getTables: () => request('/tables'),
+  verifyTableQr: (tableNum, qrToken) => request(`/tables/verify-qr?table=${encodeURIComponent(tableNum || '')}&qrToken=${encodeURIComponent(qrToken || '')}`),
   generateTableQr: (tableNum, targetUrl) => request('/tables/generate-qr', {
     method: 'POST',
     body: JSON.stringify({ tableNum, targetUrl })
@@ -533,6 +585,18 @@ export const api = {
     const qStr = query.toString();
     return request(`/staff-attendance/history${qStr ? `?${qStr}` : ''}`);
   },
-  getMyStaffStatus: () => request('/staff-attendance/my-status')
+  getMyStaffStatus: () => request('/staff-attendance/my-status'),
+
+  // Account Deletion Request & Admin Approval API
+  requestAccountDeletion: (reason) => request('/account-deletion/request', {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  }),
+  getMyDeletionStatus: () => request('/account-deletion/my-status'),
+  getAccountDeletionRequests: () => request('/account-deletion'),
+  reviewAccountDeletionRequest: (id, action, adminNote = '') => request(`/account-deletion/${encodeURIComponent(id)}/review`, {
+    method: 'PATCH',
+    body: JSON.stringify({ action, adminNote })
+  })
 };
 

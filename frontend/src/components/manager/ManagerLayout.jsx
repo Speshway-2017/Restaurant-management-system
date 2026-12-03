@@ -16,7 +16,7 @@ import ManagerCouponsPage from './ManagerCouponsPage';
 import ManagerAnalyticsPage from './ManagerAnalyticsPage';
 import ManagerSettingsPage from './ManagerSettingsPage';
 import ManagerProfilePage from './ManagerProfilePage';
-import { api } from '../../services/api';
+import { api, performLogout } from '../../services/api';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 
 const MANAGER_PATH_TO_TAB = {
@@ -632,18 +632,9 @@ export default function ManagerLayout({ setActivePage }) {
                     <PowerOffSlide
                       duration={1500}
                       label="Logout"
-                      onPowerOff={() => {
+                      onPowerOff={async () => {
                         setUserMenuOpen(false);
-                        sessionStorage.clear();
-                        localStorage.removeItem('flavora_auth_token');
-                        localStorage.removeItem('flavora_logged_in');
-                        localStorage.removeItem('flavora_user_role');
-                        localStorage.removeItem('flavora_user_data');
-                        localStorage.removeItem('flavora_profile_manager');
-                        localStorage.removeItem('flavora_profile_chef');
-                        localStorage.removeItem('flavora_profile_receptionist');
-                        localStorage.removeItem('flavora_profile_admin');
-                        localStorage.setItem('flavora_active_page', 'home');
+                        await performLogout();
                         window.history.pushState({}, '', '/');
                         setActivePage('home');
                       }}

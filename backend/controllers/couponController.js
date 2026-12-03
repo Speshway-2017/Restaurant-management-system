@@ -1,5 +1,6 @@
 const Coupon = require('../models/Coupon');
 const { recordAudit } = require('../utils/audit');
+const { emitDomainEvent } = require('../socket');
 
 const getCoupons = async (req, res) => {
   try {
@@ -14,6 +15,7 @@ const createCoupon = async (req, res) => {
   try {
     const coupon = await Coupon.create(req.body);
     await recordAudit(req, { action: 'COUPON_CREATED', resource: 'Coupon', resourceId: coupon._id.toString(), details: { code: coupon.code } });
+    emitDomainEvent('coupon_updated', { action: 'created', id: coupon._id });
     res.status(201).json(coupon);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -24,6 +26,7 @@ const updateCoupon = async (req, res) => {
   try {
     const updated = await Coupon.findByIdAndUpdate(req.params.id, req.body, { new: true });
     await recordAudit(req, { action: 'COUPON_UPDATED', resource: 'Coupon', resourceId: req.params.id, details: { code: updated?.code } });
+    emitDomainEvent('coupon_updated', { action: 'updated', id: req.params.id });
     res.json(updated);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -34,6 +37,7 @@ const deleteCoupon = async (req, res) => {
   try {
     await Coupon.findByIdAndDelete(req.params.id);
     await recordAudit(req, { action: 'COUPON_DELETED', resource: 'Coupon', resourceId: req.params.id });
+    emitDomainEvent('coupon_updated', { action: 'deleted', id: req.params.id });
     res.json({ message: 'Coupon deleted successfully' });
   } catch (error) {
     res.status(500).json({ message: error.message });

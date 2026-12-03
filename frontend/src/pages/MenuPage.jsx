@@ -34,19 +34,60 @@ export default function MenuPage({ onOpenDemoModal }) {
     return () => window.removeEventListener('resize', handleResize);
   }, []);
   // Table session initialized strictly from explicit QR scan URL parameter (?table=)
+  const normalizeTableCode = (val) => {
+    const raw = String(val || '').trim().toUpperCase();
+    if (!raw) return '';
+    const match = raw.match(/^(?:T-|TABLE\s*)?0*(\d+)$/i);
+    return match ? String(parseInt(match[1], 10)) : raw;
+  };
+
+  const [unauthorizedTableAccess, setUnauthorizedTableAccess] = useState(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlTableParam = urlParams.get('table')?.trim().toUpperCase() || '';
+      const urlQrToken = (urlParams.get('qrToken') || urlParams.get('token') || '').trim();
+      const savedTable = (sessionStorage.getItem('flavora_scanned_table') || localStorage.getItem('flavora_scanned_table') || '').trim().toUpperCase();
+      if (urlTableParam && !urlQrToken && savedTable && normalizeTableCode(savedTable) !== normalizeTableCode(urlTableParam)) {
+        return true;
+      }
+    } catch (e) { }
+    return false;
+  });
+
+  const [isVerifyingTableQr, setIsVerifyingTableQr] = useState(() => {
+    try {
+      const urlParams = new URLSearchParams(window.location.search);
+      const urlTableParam = urlParams.get('table')?.trim() || '';
+      const urlQrToken = (urlParams.get('qrToken') || urlParams.get('token') || '').trim();
+      return Boolean(urlTableParam && urlQrToken);
+    } catch (e) {
+      return false;
+    }
+  });
+
   const [tableNum, setTableNum] = useState(() => {
     try {
       const urlParams = new URLSearchParams(window.location.search);
       const urlTableParam = urlParams.get('table');
+      const urlQrToken = (urlParams.get('qrToken') || urlParams.get('token') || '').trim();
+      const saved = sessionStorage.getItem('flavora_scanned_table') || localStorage.getItem('flavora_scanned_table') || '';
+      const savedUpper = saved ? saved.trim().toUpperCase() : '';
 
       if (urlTableParam && urlTableParam.trim()) {
         const upper = urlTableParam.trim().toUpperCase();
+        // If a qrToken is present, wait for backend verification before activating tableNum
+        if (urlQrToken) {
+          return '';
+        }
+        // Block if the user manually changed ?table= to a different table than their scanned table
+        if (savedUpper && normalizeTableCode(savedUpper) !== normalizeTableCode(upper)) {
+          return '';
+        }
         sessionStorage.setItem('flavora_scanned_table', upper);
         localStorage.setItem('flavora_scanned_table', upper);
         return upper;
       }
-      const saved = sessionStorage.getItem('flavora_scanned_table') || localStorage.getItem('flavora_scanned_table') || '';
-      return saved ? saved.trim().toUpperCase() : '';
+      return savedUpper;
     } catch (e) {
       return '';
     }
@@ -179,7 +220,8 @@ export default function MenuPage({ onOpenDemoModal }) {
 
   const [placedTableOrders, setPlacedTableOrders] = useState(() => {
     try {
-      const currentTable = tableNum || (typeof window !== 'undefined' ? (new URLSearchParams(window.location.search).get('table') || sessionStorage.getItem('flavora_scanned_table') || localStorage.getItem('flavora_scanned_table')) : '');
+      if (unauthorizedTableAccess || isVerifyingTableQr) return [];
+      const currentTable = tableNum || (typeof window !== 'undefined' ? (sessionStorage.getItem('flavora_scanned_table') || localStorage.getItem('flavora_scanned_table')) : '');
       if (currentTable) {
         const cleanT = String(currentTable).trim().toUpperCase().replace('TABLE', '').replace('T-', '');
         const saved = localStorage.getItem(`flavora_table_orders_${cleanT}`) ||
@@ -204,7 +246,7 @@ export default function MenuPage({ onOpenDemoModal }) {
 
   // Poll backend API for real-time table occupancy & cleaning status across mobile devices
   useEffect(() => {
-    if (!tableNum) return;
+    if (!tableNum || unauthorizedTableAccess || isVerifyingTableQr) return;
 
     const checkTableStatus = async () => {
       try {
@@ -579,11 +621,69 @@ export default function MenuPage({ onOpenDemoModal }) {
         : '';
 
   useEffect(() => {
-    const handleUrlChange = () => {
+    let isCancelled = false;
+
+    const verifyAndSyncTableFromUrl = async () => {
       try {
         const urlParams = new URLSearchParams(window.location.search);
         const urlTableParam = urlParams.get('table');
         const nextTable = urlTableParam && urlTableParam.trim() ? urlTableParam.trim().toUpperCase() : '';
+        const urlQrToken = (urlParams.get('qrToken') || urlParams.get('token') || '').trim();
+        const savedTable = (sessionStorage.getItem('flavora_scanned_table') || localStorage.getItem('flavora_scanned_table') || '').trim().toUpperCase();
+
+        if (!nextTable) {
+          if (!isCancelled) {
+            setUnauthorizedTableAccess(false);
+            setIsVerifyingTableQr(false);
+          }
+          return;
+        }
+
+        if (urlQrToken) {
+          if (!isCancelled) setIsVerifyingTableQr(true);
+          try {
+            const res = await api.verifyTableQr(nextTable, urlQrToken);
+            if (isCancelled) return;
+            if (res && res.valid) {
+              sessionStorage.setItem('flavora_scanned_table', nextTable);
+              localStorage.setItem('flavora_scanned_table', nextTable);
+              sessionStorage.setItem('flavora_scanned_qr_token', urlQrToken);
+              localStorage.setItem('flavora_scanned_qr_token', urlQrToken);
+              setUnauthorizedTableAccess(false);
+              setIsVerifyingTableQr(false);
+              if (nextTable !== tableNum) {
+                setTableNum(nextTable);
+                setActiveTableSession(null);
+                setGuestName('');
+                setCart({});
+              }
+              return;
+            }
+          } catch (err) {
+            if (isCancelled) return;
+          }
+          setUnauthorizedTableAccess(true);
+          setIsVerifyingTableQr(false);
+          setTableNum('');
+          setActiveTableSession(null);
+          setPlacedTableOrders([]);
+          setTableOccupiedInfo(null);
+          return;
+        }
+
+        // No qrToken in URL: block if customer changed ?table= to a different table than their scanned table
+        if (savedTable && normalizeTableCode(savedTable) !== normalizeTableCode(nextTable)) {
+          setUnauthorizedTableAccess(true);
+          setIsVerifyingTableQr(false);
+          setTableNum('');
+          setActiveTableSession(null);
+          setPlacedTableOrders([]);
+          setTableOccupiedInfo(null);
+          return;
+        }
+
+        setUnauthorizedTableAccess(false);
+        setIsVerifyingTableQr(false);
         if (nextTable !== tableNum) {
           setTableNum(nextTable);
           setActiveTableSession(null);
@@ -592,9 +692,13 @@ export default function MenuPage({ onOpenDemoModal }) {
         }
       } catch (e) { }
     };
-    handleUrlChange();
-    window.addEventListener('popstate', handleUrlChange);
-    return () => window.removeEventListener('popstate', handleUrlChange);
+
+    verifyAndSyncTableFromUrl();
+    window.addEventListener('popstate', verifyAndSyncTableFromUrl);
+    return () => {
+      isCancelled = true;
+      window.removeEventListener('popstate', verifyAndSyncTableFromUrl);
+    };
   }, [tableNum]);
 
   const confirmedDinerName = React.useMemo(() => {
@@ -1199,6 +1303,60 @@ export default function MenuPage({ onOpenDemoModal }) {
   };
 
   const isFixedTableBarActive = Boolean(tableNum);
+
+  if (isVerifyingTableQr) {
+    return (
+      <div style={{ minHeight: '75vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '2rem', backgroundColor: '#F8FAFC' }}>
+        <div style={{ background: '#FFFFFF', borderRadius: '20px', padding: '2rem 2.5rem', textAlign: 'center', border: '1px solid #E2E8F0', maxWidth: '400px', width: '100%' }}>
+          <QrCode size={36} color="#0F4D3A" style={{ margin: '0 auto 1rem' }} />
+          <h3 style={{ margin: '0 0 0.5rem', fontSize: '1.15rem', fontWeight: 700, color: '#0F172A' }}>Verifying Table QR...</h3>
+          <p style={{ margin: 0, fontSize: '0.9rem', color: '#64748B' }}>Confirming your dining table access.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (unauthorizedTableAccess) {
+    const lockedTable = (typeof window !== 'undefined' && (sessionStorage.getItem('flavora_scanned_table') || localStorage.getItem('flavora_scanned_table'))) || '';
+    const lockedToken = (typeof window !== 'undefined' && (sessionStorage.getItem('flavora_scanned_qr_token') || localStorage.getItem('flavora_scanned_qr_token'))) || '';
+    const returnUrl = lockedTable
+      ? `/?table=${encodeURIComponent(lockedTable)}${lockedToken ? `&qrToken=${encodeURIComponent(lockedToken)}` : ''}`
+      : '/menu';
+
+    return (
+      <div style={{ minHeight: '80vh', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '1.5rem', backgroundColor: '#F8FAFC' }}>
+        <div style={{ background: '#FFFFFF', borderRadius: '24px', padding: '2.25rem 1.75rem', textAlign: 'center', border: '1px solid #FECACA', boxShadow: '0 12px 30px rgba(15, 23, 42, 0.06)', maxWidth: '440px', width: '100%' }}>
+          <div style={{ width: '64px', height: '64px', borderRadius: '999px', backgroundColor: '#FEF2F2', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.25rem' }}>
+            <Lock size={30} color="#DC2626" />
+          </div>
+          <h2 style={{ margin: '0 0 0.6rem', fontSize: '1.35rem', fontWeight: 800, color: '#0F172A' }}>
+            Unauthorized Table Access
+          </h2>
+          <p style={{ margin: '0 0 1.5rem', fontSize: '0.95rem', lineHeight: 1.55, color: '#475569' }}>
+            You are not authorized to view another table&apos;s details by changing the table number in the URL. Please scan the QR code placed on your dining table.
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
+            {lockedTable && (
+              <button
+                type="button"
+                onClick={() => { window.location.href = returnUrl; }}
+                style={{ padding: '0.8rem 1.25rem', borderRadius: '12px', border: 'none', backgroundColor: '#0F4D3A', color: '#FFFFFF', fontWeight: 700, fontSize: '0.95rem', cursor: 'pointer' }}
+              >
+                Return to My Table ({lockedTable})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => { window.location.href = '/menu'; }}
+              style={{ padding: '0.75rem 1.25rem', borderRadius: '12px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', color: '#334155', fontWeight: 600, fontSize: '0.9rem', cursor: 'pointer' }}
+            >
+              Browse General Menu
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   if (isMobile) {
     return (

@@ -22,12 +22,6 @@ class AlertsScreen extends StatelessWidget {
           'Guest Table Alerts',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: () => ordersProvider.fetchOrders(),
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async => ordersProvider.fetchOrders(),

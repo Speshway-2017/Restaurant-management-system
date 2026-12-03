@@ -11,23 +11,17 @@ export default function AdminSettingsPage({ subTab = 'settings-profile', isManag
   const [toastMessage, setToastMessage] = useState(null);
   const [isDraggingLogo, setIsDraggingLogo] = useState(false);
 
-  const processLogoFile = (file) => {
+  const processLogoFile = async (file) => {
     if (!file || !file.type.startsWith('image/')) return;
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      if (reader.result) {
-        const base64 = reader.result;
-        setSettingsData(prev => ({ ...prev, logoUrl: base64, brandLogo: base64 }));
-        try {
-          const res = await api.uploadImage(base64, 'flavora_resto');
-          const uploadedUrl = (res && res.url) ? res.url : ((res && res.data && res.data.url) ? res.data.url : null);
-          if (uploadedUrl) {
-            setSettingsData(prev => ({ ...prev, logoUrl: uploadedUrl, brandLogo: uploadedUrl }));
-          }
-        } catch (e) {}
+    try {
+      const res = await api.uploadImage(file);
+      const uploadedUrl = (res && res.url) ? res.url : ((res && res.data && res.data.url) ? res.data.url : null);
+      if (uploadedUrl) {
+        setSettingsData(prev => ({ ...prev, logoUrl: uploadedUrl, brandLogo: uploadedUrl }));
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      setToastMessage(`Logo upload failed: ${err.message}`);
+    }
   };
 
   const [settingsData, setSettingsData] = useState(() => {

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ShoppingBag, Search, CheckCircle2, Clock, XCircle, AlertCircle, ChefHat, Eye, RefreshCw, MoreVertical, Printer, X } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS } from '../../services/socket';
 import { clearTableSessionStorage } from '../../utils/orderUtils';
 
 export default function ManagerOrdersPage() {
@@ -60,8 +61,12 @@ export default function ManagerOrdersPage() {
 
   useEffect(() => {
     fetchBackendOrders();
-    const interval = setInterval(fetchBackendOrders, 10000);
-    return () => clearInterval(interval);
+    const interval = setInterval(fetchBackendOrders, 15000);
+    const unsub = subscribeSocketEvents([...ORDER_SYNC_EVENTS, 'payment_updated'], fetchBackendOrders);
+    return () => {
+      clearInterval(interval);
+      unsub();
+    };
   }, [managerAccountKey]);
 
   const handleUpdateStatus = async (ord, newStatus) => {

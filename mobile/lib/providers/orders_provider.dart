@@ -38,43 +38,10 @@ class OrdersProvider with ChangeNotifier {
     } catch (_) {}
   }
 
-  // Handle Real-Time Socket.IO Order Created Event
+  // Handle Real-Time Socket.IO Order Created Event (re-fetch waiter-scoped DB orders)
   void handleSocketOrderCreated(Map<String, dynamic> data, {bool isCheckedIn = true}) {
     if (!isCheckedIn) return;
-    try {
-      final orderData = (data['order'] is Map)
-          ? Map<String, dynamic>.from(data['order'])
-          : data;
-      final newOrd = OrderModel.fromJson(orderData);
-      if (newOrd.id.isEmpty && newOrd.orderId == 'ORD-0000') return;
-
-      final cleanId = newOrd.id.trim().toLowerCase();
-      final cleanNum = newOrd.orderId.replaceAll('#', '').trim().toLowerCase();
-
-      final wasLocallyRejected = _locallyRejectedOrderIds.contains(cleanId) ||
-          _locallyRejectedOrderIds.contains(cleanNum) ||
-          _locallyRejectedOrderIds.contains('#$cleanNum');
-
-      if (wasLocallyRejected) return;
-
-      final existingIdx = _orders.indexWhere((o) =>
-          (o.id.isNotEmpty && cleanId.isNotEmpty && o.id.toLowerCase() == cleanId) ||
-          (o.orderId.isNotEmpty && cleanNum.isNotEmpty && o.orderId.replaceAll('#', '').trim().toLowerCase() == cleanNum));
-
-      if (existingIdx != -1) {
-        _orders[existingIdx] = newOrd;
-      } else {
-        _orders.insert(0, newOrd);
-      }
-
-      if (newOrd.id.isNotEmpty) _knownOrderIds.add(newOrd.id);
-      _latestNewOrder = newOrd;
-      _playNewOrderAlert();
-
-      notifyListeners();
-    } catch (e) {
-      if (kDebugMode) print('[OrdersProvider] error handling socket order_created: $e');
-    }
+    fetchOrders(silent: true);
   }
 
   // Handle Real-Time Socket.IO Order Updated Event
@@ -113,31 +80,35 @@ class OrdersProvider with ChangeNotifier {
     }
   }
 
-  // Return floor orders: unassigned/pending orders OR orders accepted by/assigned to this specific waiter
+  // Return real-time active orders belonging strictly to this waiter or their assigned tables
   List<OrderModel> getMyOrders(String waiterId, String waiterName, List<String> assignedTables) {
     final cleanId = waiterId.trim().toLowerCase();
     final cleanName = waiterName.trim().toLowerCase();
+    final cleanAssignedTables = assignedTables
+        .map((t) => t.trim().toLowerCase())
+        .where((t) => t.isNotEmpty)
+        .toSet();
 
     return _orders.where((ord) {
-      final ordId = ord.waiterId.trim().toLowerCase();
-      final ordName = ord.waiterName.trim().toLowerCase();
-
-      final isClaimed = ord.isAcceptedByWaiter || ordId.isNotEmpty || ordName.isNotEmpty;
-
-      if (isClaimed) {
-        // If order has been accepted by/assigned to a waiter, check if it matches current waiter
-        bool belongsToMe = false;
-        if (cleanId.isNotEmpty && ordId.isNotEmpty && ordId == cleanId) {
-          belongsToMe = true;
-        }
-        if (cleanName.isNotEmpty && ordName.isNotEmpty && ordName == cleanName) {
-          belongsToMe = true;
-        }
-        return belongsToMe;
+      final statusLower = ord.status.trim().toLowerCase();
+      if (statusLower == 'completed' || statusLower == 'cancelled' || statusLower == 'expired') {
+        return false;
       }
 
-      // Unclaimed / pending orders remain visible so any waiter on floor can view and accept
-      return true;
+      final ordId = ord.waiterId.trim().toLowerCase();
+      final ordName = ord.waiterName.trim().toLowerCase();
+      final ordTable = ord.table.trim().toLowerCase();
+
+      if (cleanId.isNotEmpty && ordId.isNotEmpty && ordId == cleanId) {
+        return true;
+      }
+      if (cleanName.isNotEmpty && ordName.isNotEmpty && ordName == cleanName && ordId.isEmpty) {
+        return true;
+      }
+      if (ordId.isEmpty && cleanAssignedTables.isNotEmpty && cleanAssignedTables.contains(ordTable)) {
+        return true;
+      }
+      return false;
     }).toList();
   }
 

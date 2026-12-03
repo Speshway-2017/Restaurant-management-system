@@ -30,46 +30,44 @@ class OnboardingPageItem extends StatelessWidget {
           physics: const BouncingScrollPhysics(),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: constraints.maxHeight),
-            child: IntrinsicHeight(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Spacer(),
-
-                    // Visual Illustration Container
-                    Container(
-                      width: double.infinity,
-                      constraints: const BoxConstraints(maxWidth: 340, maxHeight: 280),
-                      padding: const EdgeInsets.all(20),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFFFFDF8),
-                        borderRadius: BorderRadius.circular(28),
-                        border: Border.all(
-                          color: const Color(0xFFE7DCCF),
-                          width: 1.5,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.06),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
-                          ),
-                        ],
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  // Visual Illustration Container
+                  Container(
+                    width: double.infinity,
+                    constraints: const BoxConstraints(maxWidth: 340),
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFFFFDF8),
+                      borderRadius: BorderRadius.circular(28),
+                      border: Border.all(
+                        color: const Color(0xFFE7DCCF),
+                        width: 1.5,
                       ),
-                      child: (pageData.imagePath != null && pageData.imagePath!.isNotEmpty)
-                          ? Image.asset(
-                              pageData.imagePath!,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) {
-                                return pageData.customVisual;
-                              },
-                            )
-                          : pageData.customVisual,
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.06),
+                          blurRadius: 20,
+                          offset: const Offset(0, 8),
+                        ),
+                      ],
                     ),
+                    child: (pageData.imagePath != null && pageData.imagePath!.isNotEmpty)
+                        ? Image.asset(
+                            pageData.imagePath!,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) {
+                              return pageData.customVisual;
+                            },
+                          )
+                        : pageData.customVisual,
+                  ),
 
-                    const SizedBox(height: 36),
+                    const SizedBox(height: 24),
 
                     // Title Header
                     Text(
@@ -100,14 +98,11 @@ class OnboardingPageItem extends StatelessWidget {
                         textAlign: TextAlign.center,
                       ),
                     ),
-
-                    const Spacer(),
                   ],
                 ),
               ),
             ),
-          ),
-        );
+          );
       },
     );
   }

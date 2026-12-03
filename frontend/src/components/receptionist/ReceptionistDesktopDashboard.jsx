@@ -7,7 +7,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { groupTablesForFloorPlan, getSuitableAvailableTables } from '../../utils/floorPlanUtils';
-import { onSocketEvent } from '../../services/socket';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS } from '../../services/socket';
 
 const formatTableNum = (numStr) => {
   if (!numStr) return 'T-01';
@@ -130,18 +130,17 @@ export default function ReceptionistDesktopDashboard({ onNavigate }) {
     fetchDesktopDashboardData();
     const interval = setInterval(fetchDesktopDashboardData, 4000);
 
-    const unsubResv = onSocketEvent('reservation_created', () => fetchDesktopDashboardData());
-    const unsubStatus = onSocketEvent('table_status_changed', () => fetchDesktopDashboardData());
-    const unsubWait = onSocketEvent('waitlist_updated', () => fetchDesktopDashboardData());
+    const unsubSocket = subscribeSocketEvents(
+      [...TABLE_SYNC_EVENTS, ...ORDER_SYNC_EVENTS, 'waitlist_updated', 'payment_updated'],
+      fetchDesktopDashboardData
+    );
 
     const handleWindowResv = () => fetchDesktopDashboardData();
     window.addEventListener('flavora_reservation_created', handleWindowResv);
 
     return () => {
       clearInterval(interval);
-      if (typeof unsubResv === 'function') unsubResv();
-      if (typeof unsubStatus === 'function') unsubStatus();
-      if (typeof unsubWait === 'function') unsubWait();
+      unsubSocket();
       window.removeEventListener('flavora_reservation_created', handleWindowResv);
     };
   }, []);

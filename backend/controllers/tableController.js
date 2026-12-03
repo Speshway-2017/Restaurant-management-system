@@ -1,5 +1,40 @@
+const crypto = require('crypto');
 const Table = require('../models/Table');
+const User = require('../models/User');
 const QRCode = require('qrcode');
+const { notifyTableUpdated, notifyWaiterAssigned, emitDomainEvent } = require('../socket');
+
+const normalizeQrTableCode = (tableNum) => {
+  const raw = String(tableNum || '').trim().toUpperCase();
+  if (!raw) return '';
+  const match = raw.match(/^(?:T-|TABLE\s*)?0*(\d+)$/i);
+  if (match) return String(parseInt(match[1], 10));
+  return raw;
+};
+
+const getQrSecret = () => process.env.QR_TOKEN_SECRET || process.env.JWT_SECRET || 'flavora-qr-secret-key';
+
+const signTableQrToken = (tableNum) => {
+  const code = normalizeQrTableCode(tableNum);
+  if (!code) return '';
+  return crypto
+    .createHmac('sha256', getQrSecret())
+    .update(`table:${code}`)
+    .digest('hex')
+    .slice(0, 24);
+};
+
+const verifyTableQrToken = (tableNum, token) => {
+  if (!tableNum || !token || typeof token !== 'string') return false;
+  const expected = signTableQrToken(tableNum);
+  const actual = token.trim();
+  if (!expected || expected.length !== actual.length) return false;
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(actual, 'utf8'));
+  } catch {
+    return false;
+  }
+};
 
 const defaultTablesList = [
   { number: 'T-01', name: 'T-01', section: 'Main Dining', seats: 4, status: 'Available', currentOrder: '' },
@@ -108,6 +143,7 @@ const getTables = async (req, res) => {
       tblObj.guestName = reservedDinerName || (activeResv ? 'Valued Guest' : '');
       tblObj.customer = reservedDinerName || (activeResv ? 'Valued Guest' : '-');
       tblObj.guest = reservedDinerName || (activeResv ? 'Valued Guest' : '-');
+      tblObj.qrToken = signTableQrToken(tblObj.number || tblObj.name);
       return tblObj;
     }));
 
@@ -189,6 +225,7 @@ const updateTableStatus = async (req, res) => {
       }
     }
 
+    if (updated) notifyTableUpdated(updated);
     res.json(updated || { message: 'Table status updated' });
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -260,6 +297,7 @@ const updateTableByNumber = async (req, res) => {
       );
     }
 
+    if (updated) notifyTableUpdated(updated);
     res.json(updated);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -284,7 +322,9 @@ const generateTableQr = async (req, res) => {
     }
     frontendBase = frontendBase.trim().replace(/\/+$/, '');
 
-    const targetUrl = req.body?.targetUrl || `${frontendBase}/?table=${encodeURIComponent(tableNum)}`;
+    const qrToken = signTableQrToken(tableNum);
+    const defaultUrl = `${frontendBase}/?table=${encodeURIComponent(tableNum)}&qrToken=${encodeURIComponent(qrToken)}`;
+    const targetUrl = req.body?.targetUrl || defaultUrl;
 
     // Generate base64 Data URL for table QR code
     const qrDataUrl = await QRCode.toDataURL(targetUrl, {
@@ -299,6 +339,7 @@ const generateTableQr = async (req, res) => {
     res.json({
       success: true,
       tableNum,
+      qrToken,
       targetUrl,
       qrDataUrl
     });
@@ -350,6 +391,7 @@ const createTable = async (req, res) => {
       status: status || 'Available'
     });
 
+    notifyTableUpdated(newTbl);
     res.status(201).json(newTbl);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -367,6 +409,7 @@ const deleteTable = async (req, res) => {
       const exactRegex = cleanNum ? new RegExp(`^(T-|Table\\s*)?0*${cleanNum}$`, 'i') : new RegExp(id, 'i');
       deleted = await Table.findOneAndDelete({ $or: [{ name: exactRegex }, { number: exactRegex }] });
     }
+    emitDomainEvent('table_updated', { action: 'deleted', id });
     res.json({ message: 'Table deleted successfully', deleted });
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -378,19 +421,49 @@ const assignWaiter = async (req, res) => {
     const cleanNum = rawNum.toUpperCase().replace('TABLE', '').replace('T-', '').trim();
     const exactRegex = cleanNum ? new RegExp(`^(T-|Table\\s*)?0*${cleanNum}$`, 'i') : new RegExp(rawNum, 'i');
 
-    const waiterId = req.body.waiterId || (req.user ? req.user._id.toString() : '');
-    const waiterName = req.body.waiterName || (req.user ? req.user.name : '');
+    const actorRole = String(req.user?.role || '').toLowerCase();
+    const isWaiterSelf = actorRole === 'waiter';
+
+    let waiterId = req.user ? req.user._id.toString() : '';
+    let waiterName = req.user ? (req.user.name || '') : '';
+
+    if (!isWaiterSelf && req.body.waiterId) {
+      const targetUser = await User.findById(req.body.waiterId).select('name role').lean();
+      if (!targetUser) {
+        return res.status(404).json({ message: 'Target waiter not found' });
+      }
+      waiterId = targetUser._id.toString();
+      waiterName = targetUser.name || '';
+    }
 
     const updated = await Table.findOneAndUpdate(
       { $or: [{ number: exactRegex }, { name: exactRegex }] },
       { assignedWaiterId: waiterId, assignedWaiterName: waiterName },
       { new: true }
     );
+    if (updated) notifyWaiterAssigned({ table: updated, tableNumber: updated.number, assignedWaiterId: waiterId, assignedWaiterName: waiterName });
     res.json(updated || { message: 'Table assigned' });
   } catch (error) {
     res.status(400).json({ message: error.message });
   }
 };
 
-module.exports = { getTables, createTable, updateTableStatus, updateTableByNumber, deleteTable, generateTableQr, generateQrImage, assignWaiter };
+const verifyTableQr = async (req, res) => {
+  const tableNum = String(req.query.table || req.query.tableNum || '').trim();
+  const qrToken = String(req.query.qrToken || req.query.token || '').trim();
+  if (!tableNum || !qrToken || !verifyTableQrToken(tableNum, qrToken)) {
+    return res.status(403).json({
+      success: false,
+      valid: false,
+      message: 'Unauthorized table access. Please scan your dining table QR code.'
+    });
+  }
+  return res.status(200).json({
+    success: true,
+    valid: true,
+    tableNum
+  });
+};
+
+module.exports = { getTables, createTable, updateTableStatus, updateTableByNumber, deleteTable, generateTableQr, generateQrImage, assignWaiter, verifyTableQr, signTableQrToken, verifyTableQrToken };
 

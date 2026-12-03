@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Ticket, Plus, Tag, Gift, Users, CheckCircle2, X, Trash2, Percent, DollarSign, Calendar, MoreVertical, Edit3, Ban } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents } from '../../services/socket';
 
 export default function AdminCouponsPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -65,6 +66,7 @@ export default function AdminCouponsPage() {
 
   useEffect(() => {
     fetchCouponsList();
+    return subscribeSocketEvents(['coupon_updated'], fetchCouponsList);
   }, []);
 
   const showToast = (msg) => {

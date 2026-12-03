@@ -13,12 +13,16 @@ import 'screens/onboarding/onboarding_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(const FlavoraWaiterApp());
+  _initFirebaseAsync();
+}
+
+Future<void> _initFirebaseAsync() async {
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
 
-    // Request Firebase Push Notification Permissions
     final messaging = FirebaseMessaging.instance;
     final settings = await messaging.requestPermission(
       alert: true,
@@ -30,7 +34,6 @@ void main() async {
   } catch (e) {
     debugPrint('Firebase initialization notice: $e');
   }
-  runApp(const FlavoraWaiterApp());
 }
 
 class FlavoraWaiterApp extends StatefulWidget {
@@ -73,18 +76,9 @@ class _FlavoraWaiterAppState extends State<FlavoraWaiterApp> {
   }
 
   Widget _buildHome(AuthProvider auth) {
-    if (!_splashCompleted) {
+    if (!_splashCompleted || auth.status == AuthStatus.uninitialized) {
       return SplashScreen(
         onComplete: _handleSplashCompleted,
-      );
-    }
-
-    if (auth.status == AuthStatus.uninitialized) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF0F3526),
-        body: Center(
-          child: CircularProgressIndicator(color: Color(0xFFFF8A00)),
-        ),
       );
     }
 

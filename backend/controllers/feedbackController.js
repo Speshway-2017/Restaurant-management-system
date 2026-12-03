@@ -1,4 +1,5 @@
 const Feedback = require('../models/Feedback');
+const { emitDomainEvent } = require('../socket');
 
 const submitFeedback = async (req, res) => {
   try {
@@ -6,6 +7,7 @@ const submitFeedback = async (req, res) => {
       ...req.body,
       showOnLanding: false
     });
+    emitDomainEvent('feedback_updated', { action: 'created', id: feedback._id });
     return res.status(201).json({ success: true, data: feedback, message: 'Feedback submitted successfully' });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
@@ -40,6 +42,7 @@ const toggleLandingDisplay = async (req, res) => {
     }
     feedback.showOnLanding = typeof showOnLanding === 'boolean' ? showOnLanding : !feedback.showOnLanding;
     await feedback.save();
+    emitDomainEvent('feedback_updated', { action: 'updated', id });
     return res.json({ success: true, data: feedback, message: 'Landing display updated' });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });
@@ -50,6 +53,7 @@ const deleteFeedback = async (req, res) => {
   try {
     const { id } = req.params;
     await Feedback.findByIdAndDelete(id);
+    emitDomainEvent('feedback_updated', { action: 'deleted', id });
     return res.json({ success: true, message: 'Feedback deleted successfully' });
   } catch (error) {
     return res.status(400).json({ success: false, message: error.message });

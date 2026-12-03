@@ -78,13 +78,14 @@ export default function ChefProfilePage({ chefProfile, setChefProfile }) {
     return nameStr.slice(0, 2).toUpperCase();
   };
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files[0];
     if (!file) return;
 
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      const newAvatarUrl = reader.result;
+    try {
+      const res = await api.uploadImage(file);
+      const newAvatarUrl = res?.url;
+      if (!newAvatarUrl) return;
       const updated = { ...profile, avatarUrl: newAvatarUrl };
       setProfile(updated);
       if (setChefProfile) setChefProfile(updated);
@@ -92,12 +93,13 @@ export default function ChefProfilePage({ chefProfile, setChefProfile }) {
         localStorage.setItem(`flavora_profile_chef_${profile.id || 'me'}`, JSON.stringify(updated));
       } catch (e) {}
 
-      api.updateMyProfile({ avatarUrl: newAvatarUrl }).catch(() => {});
+      await api.updateMyProfile({ avatarUrl: newAvatarUrl }).catch(() => {});
       if (profile.id) {
-        api.updateStaff(profile.id, { avatarUrl: newAvatarUrl }).catch(() => {});
+        await api.updateStaff(profile.id, { avatarUrl: newAvatarUrl }).catch(() => {});
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      console.warn('Avatar upload failed:', err.message);
+    }
   };
 
   const handleSubmit = async (e) => {

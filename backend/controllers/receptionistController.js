@@ -4,7 +4,7 @@ const Waitlist = require('../models/Waitlist');
 const Guest = require('../models/Guest');
 const TableSession = require('../models/TableSession');
 const Order = require('../models/Order');
-const { notifyReservationCreated } = require('../socket');
+const { notifyReservationCreated, emitDomainEvent } = require('../socket');
 const { generateSessionToken, hashSessionToken, getSessionExpiryDate } = require('../utils/sessionToken');
 
 const defaultTablesList = [
@@ -427,6 +427,7 @@ const createWaitlistToken = async (req, res) => {
       await createOrUpdateGuestProfile({ name: guestName, phone, specialOccasion, notes });
     }
 
+    emitDomainEvent('waitlist_updated', { action: 'created', id: token._id });
     res.status(201).json({ success: true, data: token });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -443,6 +444,7 @@ const callWaitlistToken = async (req, res) => {
     token.calledAt = new Date();
     await token.save();
 
+    emitDomainEvent('waitlist_updated', { action: 'called', id: token._id });
     res.json({ success: true, message: `Token ${token.tokenNum} is now CALLED!`, data: token });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -518,6 +520,7 @@ const seatWaitlistToken = async (req, res) => {
       } catch (sockErr) { }
     }
 
+    emitDomainEvent('waitlist_updated', { action: 'seated', id: token._id });
     res.json({ success: true, message: `Token ${token.tokenNum} marked as SEATED!`, data: token });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -529,6 +532,7 @@ const updateWaitlistStatus = async (req, res) => {
     const { id } = req.params;
     const { status } = req.body; // NO_SHOW, EXPIRED, CANCELLED
     const token = await Waitlist.findByIdAndUpdate(id, { status }, { new: true });
+    emitDomainEvent('waitlist_updated', { action: 'status', id, status });
     res.json({ success: true, data: token });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -627,6 +631,8 @@ const checkInReservation = async (req, res) => {
       });
     }
 
+    emitDomainEvent('reservation_updated', { action: 'checked_in', id: resv._id });
+    emitDomainEvent('table_updated', { tableNumber: resv.tableNo, status: 'Reserved' });
     res.json({ success: true, message: `Reservation ${resv.bookingId} checked in!`, data: resv });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -641,6 +647,8 @@ const updateReservationStatus = async (req, res) => {
     if (tableNo) updatePayload.tableNo = tableNo;
 
     const resv = await Reservation.findByIdAndUpdate(id, updatePayload, { new: true });
+    emitDomainEvent('reservation_updated', { action: 'status', id, status });
+    if (tableNo) emitDomainEvent('table_updated', { tableNumber: tableNo });
     res.json({ success: true, data: resv });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -899,6 +907,8 @@ const vacateTable = async (req, res) => {
       { status: 'Available', activeSessionId: null, currentOrder: '', mergedWith: [], mergeGroupId: '' }
     );
 
+    emitDomainEvent('table_updated', { tableNumber: table.number, status: 'Available' });
+    emitDomainEvent('table_session_updated', { tableNumber: table.number, status: 'CLOSED' });
     res.json({ success: true, message: `Table ${table.number} vacated and set to Available!` });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

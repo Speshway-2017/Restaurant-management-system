@@ -8,21 +8,31 @@ class StorageService {
   static const String _keyToken = 'flavora_auth_token';
   static const String _keyRefreshToken = 'flavora_refresh_token';
   static const String _keyUser = 'flavora_auth_user';
+  static String? _cachedToken;
+  static String? _cachedRefreshToken;
 
   static Future<void> saveToken(String token) async {
+    _cachedToken = token;
     await _secureStorage.write(key: _keyToken, value: token);
   }
 
   static Future<String?> getToken() async {
-    return await _secureStorage.read(key: _keyToken);
+    if (_cachedToken != null && _cachedToken!.isNotEmpty) return _cachedToken;
+    _cachedToken = await _secureStorage.read(key: _keyToken);
+    return _cachedToken;
   }
 
   static Future<void> saveRefreshToken(String refreshToken) async {
+    _cachedRefreshToken = refreshToken;
     await _secureStorage.write(key: _keyRefreshToken, value: refreshToken);
   }
 
   static Future<String?> getRefreshToken() async {
-    return await _secureStorage.read(key: _keyRefreshToken);
+    if (_cachedRefreshToken != null && _cachedRefreshToken!.isNotEmpty) {
+      return _cachedRefreshToken;
+    }
+    _cachedRefreshToken = await _secureStorage.read(key: _keyRefreshToken);
+    return _cachedRefreshToken;
   }
 
   static Future<void> saveUser(UserModel user) async {
@@ -94,6 +104,8 @@ class StorageService {
   }
 
   static Future<void> clearSession() async {
+    _cachedToken = null;
+    _cachedRefreshToken = null;
     await _secureStorage.delete(key: _keyToken);
     await _secureStorage.delete(key: _keyRefreshToken);
     final prefs = await SharedPreferences.getInstance();

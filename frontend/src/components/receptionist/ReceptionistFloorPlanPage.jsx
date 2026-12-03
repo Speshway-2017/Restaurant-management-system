@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { groupTablesForFloorPlan } from '../../utils/floorPlanUtils';
-import { onSocketEvent } from '../../services/socket';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS } from '../../services/socket';
 
 export default function ReceptionistFloorPlanPage() {
   const [tables, setTables] = useState([]);
@@ -36,7 +36,7 @@ export default function ReceptionistFloorPlanPage() {
     fetchFloorPlan();
     const interval = setInterval(fetchFloorPlan, 3000);
 
-    const unsub = onSocketEvent('reservation_created', () => {
+    const unsub = subscribeSocketEvents([...TABLE_SYNC_EVENTS, ...ORDER_SYNC_EVENTS, 'waitlist_updated'], () => {
       fetchFloorPlan();
     });
 

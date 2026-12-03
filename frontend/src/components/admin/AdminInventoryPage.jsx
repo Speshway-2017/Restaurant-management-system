@@ -1,23 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Boxes, AlertTriangle, Plus, Search, RefreshCw, CheckCircle2, X, Edit3, Trash2, PackagePlus, Filter, MoreVertical } from 'lucide-react';
+import { api } from '../../services/api';
+import { subscribeSocketEvents } from '../../services/socket';
 
 export default function AdminInventoryPage() {
-  const initialItems = [
-    { id: 'INV-01', name: 'Basmati Biryani Rice (50kg)', category: 'Grains & Rice', stockQty: 120, unit: 'kg', minLevel: 30, supplier: 'India Gate Traders' },
-    { id: 'INV-02', name: 'Fresh Paneer (Cottage Cheese)', category: 'Dairy', stockQty: 4, unit: 'kg', minLevel: 10, supplier: 'Amul Dairy Distributor' },
-    { id: 'INV-03', name: 'Amul Fresh Butter (500g)', category: 'Dairy', stockQty: 2, unit: 'kg', minLevel: 8, supplier: 'Amul Dairy Distributor' },
-    { id: 'INV-04', name: 'Fresh Boneless Chicken', category: 'Meat & Poultry', stockQty: 35, unit: 'kg', minLevel: 15, supplier: 'Metro Meat Supplies' },
-    { id: 'INV-05', name: 'Refined Sunflower Oil (15L)', category: 'Oils & Spices', stockQty: 85, unit: 'L', minLevel: 20, supplier: 'Fortune Oils' },
-    { id: 'INV-06', name: 'Garam Masala Blend (1kg)', category: 'Oils & Spices', stockQty: 12, unit: 'kg', minLevel: 3, supplier: 'Everest Spices' },
-  ];
-
-  const [items, setItems] = useState(() => {
-    const saved = localStorage.getItem('flavora_inventory_items');
-    if (saved) {
-      try { return JSON.parse(saved); } catch (e) {}
-    }
-    return initialItems;
-  });
+  const [items, setItems] = useState([]);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [categoryFilter, setCategoryFilter] = useState('All');
@@ -35,68 +22,94 @@ export default function AdminInventoryPage() {
     supplier: ''
   });
 
+  const fetchInventory = async () => {
+    try {
+      const data = await api.getInventory();
+      if (Array.isArray(data)) {
+        setItems(data.map((it) => ({
+          id: it._id || it.id,
+          name: it.name,
+          category: it.category,
+          stockQty: Number(it.stockQuantity ?? it.stockQty ?? 0),
+          unit: it.unit || 'kg',
+          minLevel: Number(it.reorderLevel ?? it.minLevel ?? 5),
+          supplier: it.supplier || 'General Vendor'
+        })));
+      }
+    } catch (err) {
+      console.warn('Inventory fetch error:', err.message);
+    }
+  };
+
   useEffect(() => {
-    localStorage.setItem('flavora_inventory_items', JSON.stringify(items));
-  }, [items]);
+    fetchInventory();
+    return subscribeSocketEvents(['inventory_updated'], fetchInventory);
+  }, []);
 
   const showToast = (msg) => {
     setToastMsg(msg);
     setTimeout(() => setToastMsg(''), 3000);
   };
 
-  const handleCreateStockItem = (e) => {
+  const handleCreateStockItem = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.stockQty || !formData.minLevel) {
       alert('Please fill in ingredient name, current stock, and minimum reorder level.');
       return;
     }
 
-    const nextNum = items.length + 1;
-    const newId = `INV-${nextNum < 10 ? '0' + nextNum : nextNum}`;
-
-    const newItem = {
-      id: newId,
-      name: formData.name.trim(),
-      category: formData.category,
-      stockQty: Number(formData.stockQty),
-      unit: formData.unit,
-      minLevel: Number(formData.minLevel),
-      supplier: formData.supplier.trim() || 'General Vendor'
-    };
-
-    setItems([newItem, ...items]);
-    setIsAddModalOpen(false);
-    setFormData({
-      name: '',
-      category: 'Grains & Rice',
-      stockQty: '',
-      unit: 'kg',
-      minLevel: '',
-      supplier: ''
-    });
-    showToast(`✅ "${newItem.name}" added to inventory successfully!`);
+    try {
+      const payload = {
+        name: formData.name.trim(),
+        category: formData.category,
+        stockQuantity: Number(formData.stockQty),
+        unit: formData.unit,
+        reorderLevel: Number(formData.minLevel),
+        supplier: formData.supplier.trim() || 'General Vendor'
+      };
+      await api.createInventory(payload);
+      await fetchInventory();
+      setIsAddModalOpen(false);
+      setFormData({
+        name: '',
+        category: 'Grains & Rice',
+        stockQty: '',
+        unit: 'kg',
+        minLevel: '',
+        supplier: ''
+      });
+      showToast(`✅ "${payload.name}" saved to MongoDB inventory!`);
+    } catch (err) {
+      showToast(`⚠️ Failed to save inventory: ${err.message}`);
+    }
   };
 
-  const handleReorderStock = (e) => {
+  const handleReorderStock = async (e) => {
     e.preventDefault();
     if (!reorderModalItem) return;
     const qtyToAdd = Number(addQty) || 10;
-    
-    setItems(items.map(item => {
-      if (item.id === reorderModalItem.id) {
-        return { ...item, stockQty: item.stockQty + qtyToAdd };
-      }
-      return item;
-    }));
 
-    showToast(`📦 Restocked ${qtyToAdd} ${reorderModalItem.unit} of ${reorderModalItem.name}!`);
-    setReorderModalItem(null);
+    try {
+      await api.updateInventory(reorderModalItem.id, {
+        stockQuantity: reorderModalItem.stockQty + qtyToAdd
+      });
+      await fetchInventory();
+      showToast(`📦 Restocked ${qtyToAdd} ${reorderModalItem.unit} of ${reorderModalItem.name}!`);
+      setReorderModalItem(null);
+    } catch (err) {
+      showToast(`⚠️ Failed to restock: ${err.message}`);
+    }
   };
 
-  const handleDeleteItem = (id, name) => {
+  const handleDeleteItem = async (id, name) => {
     if (window.confirm(`Are you sure you want to remove "${name}" from inventory?`)) {
-      setItems(items.filter(i => i.id !== id));
-      showToast(`🗑️ "${name}" removed from inventory.`);
+      try {
+        await api.deleteInventory(id);
+        await fetchInventory();
+        showToast(`🗑️ "${name}" removed from MongoDB inventory.`);
+      } catch (err) {
+        showToast(`⚠️ Failed to remove: ${err.message}`);
+      }
     }
   };
 

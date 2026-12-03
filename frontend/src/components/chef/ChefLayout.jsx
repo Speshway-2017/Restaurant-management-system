@@ -6,7 +6,7 @@ import {
   User, Check, ChevronRight, ChevronDown, X, Menu, BarChart3, Settings, Table2,
   Moon, Sun
 } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, performLogout } from '../../services/api';
 import PowerOffSlide from '../PowerOffSlide';
 
 import ChefKdsPassPage from './ChefKdsPassPage';
@@ -200,12 +200,9 @@ export default function ChefLayout({ setActivePage }) {
     return nameStr.slice(0, 2).toUpperCase();
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
     setUserMenuOpen(false);
-    localStorage.removeItem('flavora_auth_token');
-    localStorage.removeItem('flavora_logged_in');
-    localStorage.removeItem('flavora_user_role');
-    localStorage.setItem('flavora_active_page', 'home');
+    await performLogout();
     window.history.pushState({}, '', '/');
     setActivePage('home');
   };
@@ -506,6 +503,9 @@ export default function ChefLayout({ setActivePage }) {
     const unsubReady = onSocketEvent('chef_ready', () => fetchOrdersAndMenu());
     const unsubWaiterAccepted = onSocketEvent('waiter_accepted', () => fetchOrdersAndMenu());
     const unsubWaiterServed = onSocketEvent('waiter_served', () => fetchOrdersAndMenu());
+    const unsubOrderUpdated = onSocketEvent('order_updated', () => fetchOrdersAndMenu());
+    const unsubOrderStatus = onSocketEvent('order_status_updated', () => fetchOrdersAndMenu());
+    const unsubItemCancelled = onSocketEvent('order_item_cancelled', () => fetchOrdersAndMenu());
 
     return () => {
       clearInterval(interval);
@@ -517,6 +517,9 @@ export default function ChefLayout({ setActivePage }) {
       unsubReady();
       unsubWaiterAccepted();
       unsubWaiterServed();
+      unsubOrderUpdated();
+      unsubOrderStatus();
+      unsubItemCancelled();
     };
   }, [soundEnabled]);
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Ticket, Percent, Sparkles, Tag, CheckCircle2, Clock } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents } from '../../services/socket';
 
 export default function ManagerCouponsPage() {
   const [coupons, setCoupons] = useState([]);
@@ -63,7 +64,9 @@ export default function ManagerCouponsPage() {
     fetchCoupons();
     window.addEventListener('flavora_coupons_updated', fetchCoupons);
     window.addEventListener('storage', fetchCoupons);
+    const unsub = subscribeSocketEvents(['coupon_updated'], fetchCoupons);
     return () => {
+      unsub();
       window.removeEventListener('flavora_coupons_updated', fetchCoupons);
       window.removeEventListener('storage', fetchCoupons);
     };

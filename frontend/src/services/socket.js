@@ -40,14 +40,10 @@ export const getSocket = () => {
 
     socket.on('connect', () => {
       console.log('[Socket] Connected:', socket.id);
-      // Re-join rooms upon connection/reconnection
-      try {
-        const raw = sessionStorage.getItem('flavora_user_data') || localStorage.getItem('flavora_user_data');
-        if (raw) {
-          const user = JSON.parse(raw);
-          joinSocketRooms(user);
-        }
-      } catch (e) { }
+      // Backend derives rooms strictly from verified JWT
+      if (getAuthToken()) {
+        socket.emit('join');
+      }
     });
 
     socket.on('connect_error', (err) => {
@@ -65,19 +61,43 @@ export const getSocket = () => {
   return socket;
 };
 
-export const joinSocketRooms = (user) => {
-  if (!user) return;
+export const joinSocketRooms = () => {
+  if (!getAuthToken()) return;
   const s = getSocket();
-  const userId = user._id || user.id;
-  const role = user.role || '';
-  const managerId = user.managerId || (String(role).toLowerCase().includes('manager') ? userId : '');
-
-  s.emit('join', {
-    role,
-    userId,
-    managerId
-  });
+  s.emit('join');
 };
+
+export const ORDER_SYNC_EVENTS = [
+  'order_created',
+  'order_updated',
+  'order_status_updated',
+  'orderStatusUpdated',
+  'chef_accepted',
+  'chef_preparing',
+  'chef_ready',
+  'waiter_accepted',
+  'waiter_serving',
+  'waiter_served',
+  'order_item_cancelled',
+  'bill_generated'
+];
+
+export const TABLE_SYNC_EVENTS = [
+  'table_updated',
+  'table_status_updated',
+  'table_session_updated',
+  'waiter_assignment_updated',
+  'reservation_created',
+  'reservation_updated'
+];
+
+export const STAFF_SYNC_EVENTS = [
+  'staff_updated',
+  'staffAvailabilityUpdated',
+  'staff_attendance_updated',
+  'staffAttendanceUpdated',
+  'waiter_profile_updated'
+];
 
 export const onSocketEvent = (event, callback) => {
   const s = getSocket();
@@ -87,8 +107,60 @@ export const onSocketEvent = (event, callback) => {
   };
 };
 
+export const subscribeSocketEvents = (events = [], handler, debounceMs = 150) => {
+  if (typeof handler !== 'function' || !Array.isArray(events) || events.length === 0) {
+    return () => {};
+  }
+  let timer = null;
+  const trigger = (payload) => {
+    if (debounceMs <= 0) {
+      handler(payload);
+      return;
+    }
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      timer = null;
+      handler(payload);
+    }, debounceMs);
+  };
+  const unsubs = events.map((evt) => onSocketEvent(evt, trigger));
+  return () => {
+    if (timer) clearTimeout(timer);
+    unsubs.forEach((unsub) => {
+      if (typeof unsub === 'function') unsub();
+    });
+  };
+};
+
+export const disconnectSocket = () => {
+  if (socket) {
+    try {
+      socket.disconnect();
+    } catch (e) {}
+    socket = null;
+  }
+};
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('flavora_auth_token_updated', () => {
+    if (socket) {
+      try {
+        socket.disconnect().connect();
+      } catch (e) {}
+    }
+  });
+  window.addEventListener('flavora_auth_cleared', () => {
+    disconnectSocket();
+  });
+}
+
 export default {
   getSocket,
   joinSocketRooms,
-  onSocketEvent
+  onSocketEvent,
+  subscribeSocketEvents,
+  disconnectSocket,
+  ORDER_SYNC_EVENTS,
+  TABLE_SYNC_EVENTS,
+  STAFF_SYNC_EVENTS
 };

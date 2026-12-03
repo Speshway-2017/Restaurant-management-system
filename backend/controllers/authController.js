@@ -91,6 +91,16 @@ const getMe = async (req, res) => {
       return errorResponse(res, 'Not authorized', 401);
     }
     const u = req.user;
+    let hoursLogged = u.hoursLogged || '0m';
+    try {
+      const { computeTodayLoggedSummary } = require('./staffAttendanceController');
+      const User = require('../models/User');
+      const summary = await computeTodayLoggedSummary(u._id);
+      hoursLogged = summary.todayLoggedFormatted;
+      if (u.hoursLogged !== hoursLogged) {
+        await User.findByIdAndUpdate(u._id, { hoursLogged }).catch(() => {});
+      }
+    } catch (_) {}
     return successResponse(res, {
       user: {
         _id: u._id,
@@ -107,7 +117,7 @@ const getMe = async (req, res) => {
         checkInTime: u.checkInTime || '09:00 AM',
         checkOutTime: u.checkOutTime || '06:00 PM',
         scheduledShift: u.scheduledShift || '09:00 AM – 06:00 PM (Morning)',
-        hoursLogged: u.hoursLogged || '0m',
+        hoursLogged,
         attendanceStatus: u.attendanceStatus || 'Offline',
         avatarUrl: u.avatarUrl || '',
         assignedTables: u.assignedTables || [],

@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const mongoose = require('mongoose');
 const nodemailer = require('nodemailer');
 const userRepository = require('../repositories/userRepository');
 const generateToken = require('../utils/generateToken');
@@ -42,6 +43,11 @@ const sendResetOtpEmail = async (toEmail, otp) => {
 
 class AuthService {
   async login(email, password, options = {}) {
+    if (mongoose.connection.readyState !== 1) {
+      const err = new Error('Database service is unavailable. Please try again.');
+      err.statusCode = 503;
+      throw err;
+    }
     if (!email || !password) {
       throw new Error('Invalid email or password');
     }

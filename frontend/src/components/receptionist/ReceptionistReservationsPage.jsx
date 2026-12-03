@@ -103,6 +103,13 @@ export default function ReceptionistReservationsPage() {
       if (r) handleNewBooking(r);
     });
 
+    const unsubUpdated = onSocketEvent('reservation_updated', () => {
+      fetchReservationsData();
+    });
+    const unsubTable = onSocketEvent('table_updated', () => {
+      fetchReservationsData();
+    });
+
     const handleCustomWindow = (e) => {
       if (e.detail) handleNewBooking(e.detail);
     };
@@ -110,6 +117,8 @@ export default function ReceptionistReservationsPage() {
 
     return () => {
       if (typeof unsubSocket === 'function') unsubSocket();
+      if (typeof unsubUpdated === 'function') unsubUpdated();
+      if (typeof unsubTable === 'function') unsubTable();
       window.removeEventListener('flavora_reservation_created', handleCustomWindow);
     };
   }, []);

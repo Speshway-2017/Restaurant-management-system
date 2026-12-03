@@ -17,7 +17,7 @@ import ReceptionistNotificationsPage from './ReceptionistNotificationsPage';
 import ReceptionistSettingsPage from './ReceptionistSettingsPage';
 import ReceptionistProfilePage from './ReceptionistProfilePage';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
-import { api } from '../../services/api';
+import { api, performLogout } from '../../services/api';
 import { onSocketEvent } from '../../services/socket';
 
 const RECEPTIONIST_PATH_TO_TAB = {
@@ -399,12 +399,8 @@ export default function ReceptionistLayout({ setActivePage }) {
     }
   };
 
-  const handleLogout = () => {
-    sessionStorage.removeItem('flavora_logged_in');
-    sessionStorage.removeItem('flavora_auth_token');
-    sessionStorage.removeItem('flavora_user_role');
-    localStorage.removeItem('flavora_auth_token');
-    localStorage.removeItem('flavora_logged_in');
+  const handleLogout = async () => {
+    await performLogout();
     setActivePage('login');
   };
 

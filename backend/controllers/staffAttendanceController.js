@@ -234,11 +234,12 @@ exports.checkOut = async (req, res) => {
 
     console.log(`[Attendance] Attendance record updated: ID=${session._id}, Staff=${staffName}, Status=offline, Duration=${durationFormatted}`);
 
-    // 3. Update User document fields
+    // 3. Update User document fields with today's cumulative logged time
+    const todaySummary = await computeTodayLoggedSummary(staffId, now);
     try {
       await User.findByIdAndUpdate(staffId, {
         attendanceStatus: 'Offline',
-        hoursLogged: durationFormatted
+        hoursLogged: todaySummary.todayLoggedFormatted
       });
     } catch (e) { }
 
@@ -752,6 +753,42 @@ exports.getAttendanceHistory = async (req, res) => {
 // @desc    Get My Active Check-In Status
 // @route   GET /api/staff-attendance/my-status
 // @access  Private (Staff)
+async function computeTodayLoggedSummary(staffId, now = new Date()) {
+  const { dateStr } = getIstDetails(now);
+  const todaySessions = await StaffAttendance.find({
+    staffId,
+    date: dateStr
+  }).lean();
+
+  let completedMinutesToday = 0;
+  let activeSession = null;
+  const nowMs = now.getTime();
+  for (const s of todaySessions) {
+    if (s.logoutAt) {
+      completedMinutesToday += Number(s.durationMinutes || 0);
+    } else if (s.status === 'available' && s.loginAt) {
+      activeSession = s;
+    }
+  }
+
+  const activeElapsedMins = activeSession?.loginAt
+    ? Math.max(0, Math.floor((nowMs - new Date(activeSession.loginAt).getTime()) / 60000))
+    : 0;
+  const todayLoggedMinutes = completedMinutesToday + activeElapsedMins;
+  const hrs = Math.floor(todayLoggedMinutes / 60);
+  const mins = todayLoggedMinutes % 60;
+  const todayLoggedFormatted = `${hrs}h ${String(mins).padStart(2, '0')}m`;
+
+  return {
+    completedMinutesToday,
+    activeElapsedMins,
+    todayLoggedMinutes,
+    todayLoggedFormatted
+  };
+}
+
+exports.computeTodayLoggedSummary = computeTodayLoggedSummary;
+
 exports.getMyStatus = async (req, res) => {
   try {
     const user = req.user;
@@ -769,12 +806,27 @@ exports.getMyStatus = async (req, res) => {
       staffId: user._id
     }).sort({ createdAt: -1 }).lean();
 
+    const {
+      completedMinutesToday,
+      todayLoggedMinutes,
+      todayLoggedFormatted
+    } = await computeTodayLoggedSummary(user._id);
+
+    // Persist real-time logged hours in User collection
+    if (user.hoursLogged !== todayLoggedFormatted) {
+      await User.findByIdAndUpdate(user._id, { hoursLogged: todayLoggedFormatted }).catch(() => {});
+    }
+
     return res.status(200).json({
       success: true,
       status: activeSession ? 'available' : 'offline',
       dutyStatus: activeSession ? 'LOGGED_IN' : 'LOGGED_OUT',
       activeSession: activeSession || null,
-      lastSession: latestSession || null
+      lastSession: latestSession || null,
+      completedMinutesToday,
+      todayLoggedMinutes,
+      todayLoggedFormatted,
+      activeLoginAt: activeSession?.loginAt || null
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Server error checking status', error: error.message });

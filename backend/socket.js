@@ -380,9 +380,15 @@ const notifyBillGenerated = (order) => {
   io.emit('table_updated', { table: tableNum, status: 'Bill Generated' });
 };
 
+const emitDomainEvent = (event, payload = {}) => {
+  if (!io || !event) return;
+  io.emit(event, { ...payload, updatedAt: new Date() });
+};
+
 module.exports = {
   initSocket,
   getIO,
+  emitDomainEvent,
   notifyOrderStatusUpdated,
   notifyOrderCreated,
   notifyChefAccepted,

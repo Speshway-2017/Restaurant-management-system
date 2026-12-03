@@ -291,14 +291,7 @@ export default function WaiterOrdersPage() {
       }
 
       const isBackendLive = Array.isArray(data);
-      let localOrders = [];
-      try {
-        const raw = localStorage.getItem('flavora_manager_orders');
-        if (raw) localOrders = JSON.parse(raw);
-      } catch (e) { }
-
       const dbList = isBackendLive ? data : [];
-      const localList = Array.isArray(localOrders) ? localOrders : [];
 
       const getCleanOrderId = (ord, idx) => {
         if (!ord) return `ORD-${idx + 1}`;
@@ -307,17 +300,9 @@ export default function WaiterOrdersPage() {
         return String(raw).replace(/^#/i, '').trim();
       };
 
-      // When backend is connected, DATABASE is the single source of truth.
-      // We must NOT resurrect orders deleted from the database.
-      let sourceOrders = [];
-      if (isBackendLive) {
-        sourceOrders = dbList;
-        try {
-          localStorage.setItem('flavora_manager_orders', JSON.stringify(dbList));
-        } catch (e) { }
-      } else {
-        sourceOrders = localList;
-      }
+      // Strictly use MongoDB database orders (no localStorage fallback)
+      const sourceOrders = dbList;
+      const localList = [];
 
       const merged = sourceOrders.map((ordDoc, idx) => {
         const cleanId = getCleanOrderId(ordDoc, idx);

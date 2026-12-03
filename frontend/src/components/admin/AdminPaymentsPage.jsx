@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
+import { subscribeSocketEvents } from '../../services/socket';
 import {
   Receipt,
   CheckCircle2,
@@ -280,6 +281,10 @@ export default function AdminPaymentsPage() {
 
   useEffect(() => {
     fetchPaymentData();
+    return subscribeSocketEvents(
+      ['payment_created', 'payment_updated', 'order_created', 'order_updated', 'order_status_updated', 'bill_generated'],
+      fetchPaymentData
+    );
   }, [timeRange, branchFilter, paymentStatusFilter, paymentMethodFilter, startDate, endDate]);
 
   // Export Excel Handler (.xls Multi-Sheet)

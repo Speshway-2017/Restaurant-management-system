@@ -47,6 +47,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
         onOrderUpdated: (data) => ordersProvider.handleSocketOrderUpdated(data),
         onChefReady: (data) => ordersProvider.handleSocketOrderUpdated(data),
         onTableUpdated: (data) => tablesProvider.fetchTables(),
+        onAssistanceUpdated: (data) => ordersProvider.fetchOrders(silent: true),
       );
     }
   }
