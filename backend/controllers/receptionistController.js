@@ -31,25 +31,70 @@ const ensureTablesSeeded = async () => {
   return tables;
 };
 
+const extractTableDigits = (val) => {
+  if (!val) return '';
+  const d = String(val).replace(/[^0-9]/g, '');
+  return d ? String(parseInt(d, 10)) : '';
+};
+
+const getActiveUnpaidOrders = async () => {
+  return await Order.find({
+    status: { $nin: ['Completed', 'Paid', 'Cancelled', 'Expired'] },
+    paymentStatus: { $nin: ['Paid', 'Completed'] },
+    payment: { $nin: ['Paid', 'Completed'] }
+  }).sort({ createdAt: -1 }).lean();
+};
+
+const findActiveOrderForTable = (tbl, activeOrders) => {
+  const targetDigits = extractTableDigits(tbl.number || tbl.name);
+  const mergedDigits = Array.isArray(tbl.mergedWith)
+    ? tbl.mergedWith.map(extractTableDigits).filter(Boolean)
+    : [];
+  return activeOrders.find((o) => {
+    const ordDigits = extractTableDigits(o.table || o.tableNumber || o.tableNum);
+    if (!ordDigits) return false;
+    if (targetDigits && ordDigits === targetDigits) return true;
+    return mergedDigits.includes(ordDigits);
+  }) || null;
+};
+
 // 1. Get Receptionist KPIs
 const getReceptionistKPIs = async (req, res) => {
   try {
     const tables = await ensureTablesSeeded();
+    const activeOrders = await getActiveUnpaidOrders();
     const waitlist = await Waitlist.find({ status: { $in: ['WAITING', 'CALLED'] } });
     const todayStr = new Date().toISOString().split('T')[0];
     const reservations = await Reservation.find({ date: todayStr, status: { $in: ['Confirmed', 'Pending', 'Checked_In'] } });
     const futureCount = await Reservation.countDocuments({ date: { $gt: todayStr }, status: { $in: ['Confirmed', 'Pending'] } });
 
+    let availableCount = 0;
+    let occupiedCount = 0;
+    let reservedCount = 0;
+    let cleaningCount = 0;
+
+    for (const t of tables) {
+      if (t.status === 'Cleaning') {
+        cleaningCount++;
+      } else if (t.status === 'Occupied' || findActiveOrderForTable(t, activeOrders)) {
+        occupiedCount++;
+      } else if (t.status === 'Reserved') {
+        reservedCount++;
+      } else {
+        availableCount++;
+      }
+    }
+
     const kpis = {
       totalTables: tables.length,
-      available: tables.filter(t => t.status === 'Available').length,
-      occupied: tables.filter(t => t.status === 'Occupied').length,
-      reserved: tables.filter(t => t.status === 'Reserved').length,
+      available: availableCount,
+      occupied: occupiedCount,
+      reserved: reservedCount,
       waiting: waitlist.length,
       upcoming: reservations.length,
       futureReservations: futureCount,
       totalActiveReservations: reservations.length + futureCount,
-      cleaning: tables.filter(t => t.status === 'Cleaning').length
+      cleaning: cleaningCount
     };
 
     res.json({ success: true, data: kpis });
@@ -63,34 +108,38 @@ const getFloorPlan = async (req, res) => {
   try {
     const tables = await ensureTablesSeeded();
     const activeSessions = await TableSession.find({ status: 'ACTIVE' });
-    const activeOrders = await Order.find({ status: { $in: ['Placed', 'Preparing', 'Cooking', 'Ready', 'Served', 'Delivered'] } });
+    const activeOrders = await getActiveUnpaidOrders();
     const todayStr = new Date().toISOString().split('T')[0];
     const todayReservations = await Reservation.find({ date: todayStr, status: { $in: ['Confirmed', 'Checked_In'] } });
 
     const mappedTables = tables.map(tbl => {
-      // 1. Resolve active session ONLY if table status is not Available/Cleaning AND has an ACTIVE session
-      const activeSession = (tbl.status !== 'Available' && tbl.status !== 'Cleaning') ? activeSessions.find(s =>
+      // 1. Resolve active session ONLY if table status is not Cleaning AND has an ACTIVE session
+      const activeSession = tbl.status !== 'Cleaning' ? activeSessions.find(s =>
         s.tableNum === tbl.number ||
         (Array.isArray(s.mergedTableNums) && s.mergedTableNums.includes(tbl.number)) ||
         (tbl.activeSessionId && s._id.toString() === tbl.activeSessionId)
       ) : null;
 
-      const resv = tbl.status === 'Reserved' ? todayReservations.find(r => r.tableNo === tbl.number) : null;
-
-      // 2. Find live order ONLY if there is an activeSession (or active session token / session ID match)
+      // 2. Find live active unpaid order for this table (works for both seated sessions and QR self-orders)
       let tblOrder = null;
-      if (activeSession) {
-        tblOrder = activeOrders.find(o => {
-          if (activeSession.sessionToken && o.sessionToken === activeSession.sessionToken) return true;
-          if (activeSession._id && o.sessionId === activeSession._id.toString()) return true;
-
-          const orderTableNum = o.table ? String(o.table).replace(/[^0-9]/g, '') : (o.tableNum ? String(o.tableNum) : '');
-          const targetTableNum = String(tbl.number).replace(/[^0-9]/g, '');
-          if (orderTableNum && targetTableNum && orderTableNum === targetTableNum) return true;
-          if (tbl.mergedWith && tbl.mergedWith.some(m => String(m).replace(/[^0-9]/g, '') === orderTableNum)) return true;
-          return false;
-        });
+      if (tbl.status !== 'Cleaning') {
+        if (activeSession) {
+          tblOrder = activeOrders.find(o => {
+            if (activeSession.sessionToken && o.sessionToken === activeSession.sessionToken) return true;
+            if (activeSession._id && o.sessionId === activeSession._id.toString()) return true;
+            return false;
+          }) || null;
+        }
+        if (!tblOrder) {
+          tblOrder = findActiveOrderForTable(tbl, activeOrders);
+        }
       }
+
+      const effectiveStatus = tbl.status === 'Cleaning'
+        ? 'Cleaning'
+        : (tblOrder ? 'Occupied' : tbl.status);
+
+      const resv = effectiveStatus === 'Reserved' ? todayReservations.find(r => r.tableNo === tbl.number) : null;
 
       return {
         _id: tbl._id,
@@ -98,7 +147,9 @@ const getFloorPlan = async (req, res) => {
         name: tbl.name,
         seats: tbl.seats,
         section: tbl.section,
-        status: tbl.status,
+        status: effectiveStatus,
+        guestName: (activeSession && activeSession.guestName) || (tblOrder && (tblOrder.customer || tblOrder.guestName)) || (resv && resv.guestName) || '',
+        phone: (activeSession && activeSession.phone) || (tblOrder && tblOrder.phone) || (resv && resv.phone) || '',
         mergedWith: tbl.mergedWith || [],
         mergeGroupId: tbl.mergeGroupId || (activeSession ? activeSession.mergeGroupId : ''),
         activeSession: activeSession || null,

@@ -32,7 +32,7 @@ if (!instanceId || instanceId === '0') {
   }, 5 * 60 * 1000).unref();
 }
 
-server.listen(PORT, () => {
+server.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Backend running with Socket.io on port ${PORT}`);
 });
 

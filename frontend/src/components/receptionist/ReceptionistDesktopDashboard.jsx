@@ -321,6 +321,22 @@ export default function ReceptionistDesktopDashboard({ onNavigate }) {
     }
   };
 
+  // Operations: Confirm Payment Received for Table Order
+  const handleConfirmTablePayment = async (orderObj, paymentMethod = 'Cash') => {
+    if (!orderObj) return;
+    const ordId = orderObj._id || orderObj.id || orderObj.orderId;
+    if (!ordId) return;
+    if (!window.confirm(`Confirm ${paymentMethod} payment received for ${orderObj.orderId || ordId}?`)) return;
+    try {
+      await api.confirmWaiterPayment(ordId, { paymentMethod });
+      showToast(`Payment received (${paymentMethod}) for ${orderObj.orderId || ordId}!`);
+      setSelectedTable(null);
+      fetchDesktopDashboardData();
+    } catch (err) {
+      alert(`Payment update failed: ${err.message}`);
+    }
+  };
+
   // Operations: Transfer Table
   const handleTransferSubmit = async (e) => {
     e.preventDefault();
@@ -999,9 +1015,30 @@ export default function ReceptionistDesktopDashboard({ onNavigate }) {
                         || item.reservedBy;
                       if (!dinerName && item.status === 'Available') return null;
                       return (
-                        <div style={{ fontSize: '0.74rem', color: '#E07A3C', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '0.2rem' }}>
-                          👤 {dinerName || 'Valued Guest'}
-                        </div>
+                        <>
+                          <div style={{ fontSize: '0.74rem', color: '#E07A3C', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginTop: '0.2rem' }}>
+                            👤 {dinerName || 'Valued Guest'}
+                          </div>
+                          {item.status === 'Occupied' && item.activeOrder && (() => {
+                            const ord = item.activeOrder;
+                            const isPaid = ord.paymentStatus === 'Paid' || ord.payment === 'Paid' || ord.status === 'Completed' || ord.status === 'Paid';
+                            const isAwaiting = ord.status === 'Bill Generated' || ord.paymentStatus === 'Awaiting Payment' || ord.payment === 'Awaiting Payment';
+                            return (
+                              <div style={{
+                                marginTop: '0.25rem',
+                                display: 'inline-block',
+                                fontSize: '0.66rem',
+                                fontWeight: 800,
+                                padding: '0.12rem 0.4rem',
+                                borderRadius: '6px',
+                                backgroundColor: isPaid ? '#DCFCE7' : (isAwaiting ? '#FEF3C7' : '#FFEDD5'),
+                                color: isPaid ? '#166534' : (isAwaiting ? '#B45309' : '#C2410C')
+                              }}>
+                                {isPaid ? '✓ Paid' : isAwaiting ? '⏳ Awaiting Payment' : '💳 Payment: Pending'}
+                              </div>
+                            );
+                          })()}
+                        </>
                       );
                     })()}
                   </div>
@@ -1150,6 +1187,47 @@ export default function ReceptionistDesktopDashboard({ onNavigate }) {
                   </button>
                 )}
 
+                {selectedTable.activeOrder && (
+                  <>
+                    <button
+                      onClick={() => handleConfirmTablePayment(selectedTable.activeOrder, 'Cash')}
+                      style={{
+                        backgroundColor: '#10B981',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '8px',
+                        padding: '0.45rem 0.85rem',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem'
+                      }}
+                    >
+                      <CheckCircle2 size={14} /> Confirm Cash Paid
+                    </button>
+                    <button
+                      onClick={() => handleConfirmTablePayment(selectedTable.activeOrder, 'UPI')}
+                      style={{
+                        backgroundColor: '#2563EB',
+                        color: '#FFFFFF',
+                        border: 'none',
+                        borderRadius: '8px',
+                        padding: '0.45rem 0.85rem',
+                        fontSize: '0.75rem',
+                        fontWeight: 800,
+                        cursor: 'pointer',
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: '0.3rem'
+                      }}
+                    >
+                      <CheckCircle2 size={14} /> Confirm UPI Paid
+                    </button>
+                  </>
+                )}
+
                 <button
                   onClick={() => handleVacateTable(selectedTable.primaryTableNumber || selectedTable.number)}
                   style={{
@@ -1193,6 +1271,16 @@ export default function ReceptionistDesktopDashboard({ onNavigate }) {
                 {(selectedTable.activeSession?.notes || selectedTable.reservation?.notes) && (
                   <div style={{ fontSize: '0.74rem', color: '#FFFFFF', backgroundColor: 'rgba(224, 122, 60, 0.2)', padding: '0.35rem 0.6rem', borderRadius: '6px', marginTop: '0.4rem', border: '1px solid rgba(224,122,60,0.3)' }}>
                     📝 Customer Request: "{selectedTable.activeSession?.notes || selectedTable.reservation?.notes}"
+                  </div>
+                )}
+                {selectedTable.activeOrder && (
+                  <div style={{ fontSize: '0.78rem', color: '#FFFFFF', backgroundColor: 'rgba(16, 185, 129, 0.16)', padding: '0.5rem 0.7rem', borderRadius: '8px', marginTop: '0.5rem', border: '1px solid rgba(16, 185, 129, 0.35)', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <span>
+                      🧾 <strong>{selectedTable.activeOrder.orderId || 'Active Order'}</strong> • Status: <strong>{selectedTable.activeOrder.status}</strong> • Payment: <strong>{selectedTable.activeOrder.paymentStatus || selectedTable.activeOrder.payment || 'Pending'}</strong>
+                    </span>
+                    <span style={{ fontWeight: 900, color: '#FDE68A' }}>
+                      Total: ₹{Number(selectedTable.activeOrder.total || selectedTable.activeOrder.totalAmount || 0).toLocaleString('en-IN')}
+                    </span>
                   </div>
                 )}
               </div>

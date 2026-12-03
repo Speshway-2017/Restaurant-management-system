@@ -185,6 +185,22 @@ export default function App() {
             sessionStorage.setItem('flavora_user_role', normRole);
             sessionStorage.setItem('flavora_user_data', JSON.stringify(merged));
             window.dispatchEvent(new CustomEvent('flavora_auth_synced', { detail: merged }));
+
+            // Ensure activePage matches the authenticated user's actual role
+            setActivePageState((prevPage) => {
+              if (!PROTECTED_PAGES.includes(prevPage)) return prevPage;
+              const authorized = getAuthorizedDashboardPage(prevPage);
+              if (authorized !== prevPage) {
+                const targetUrl =
+                  authorized === 'receptionist' ? '/receptionist/desktop' :
+                  authorized === 'admin' ? '/admin/dashboard' :
+                  authorized === 'manager' ? '/manager/dashboard' :
+                  authorized === 'chef' ? '/chef/dashboard' :
+                  authorized === 'waiter' ? '/waiter/dashboard' : '/login';
+                window.history.replaceState({}, '', targetUrl);
+              }
+              return authorized;
+            });
           }
           setSessionReady(true);
         } catch (_) {

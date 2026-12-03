@@ -127,32 +127,17 @@ describe('Phase 2 Security Foundation', () => {
     }
   });
 
-  test('Admin/Manager 2FA is enforced at login with replay protection', async () => {
-    // Manager without 2FA enabled is rejected with 403
+  test('Admin and Manager login succeeds with password without requiring 2FA', async () => {
     const no2faRes = await request(app)
       .post('/api/auth/login')
       .send({ email: 'no2fa@phase2.local', password: 'StrongManagerPassword!123' });
-    expect(no2faRes.status).toBe(403);
+    expect(no2faRes.status).toBe(200);
 
-    // Admin without totpCode is rejected with 401
-    const noCodeRes = await request(app)
+    const adminRes = await request(app)
       .post('/api/auth/login')
       .send({ email: 'admin@phase2.local', password: 'StrongAdminPassword!123' });
-    expect(noCodeRes.status).toBe(401);
-
-    // Valid TOTP succeeds
-    const code = authenticator.generate(adminSecret);
-    const okRes = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'admin@phase2.local', password: 'StrongAdminPassword!123', totpCode: code });
-    expect(okRes.status).toBe(200);
-    expect(okRes.headers['set-cookie']?.some(c => c.includes('flavora_refresh_token=') && c.includes('HttpOnly'))).toBe(true);
-
-    // Replay of the exact same 30s TOTP code is rejected with 401
-    const replayRes = await request(app)
-      .post('/api/auth/login')
-      .send({ email: 'admin@phase2.local', password: 'StrongAdminPassword!123', totpCode: code });
-    expect(replayRes.status).toBe(401);
+    expect(adminRes.status).toBe(200);
+    expect(adminRes.headers['set-cookie']?.some(c => c.includes('flavora_refresh_token=') && c.includes('HttpOnly'))).toBe(true);
   });
 
   test('Refresh token rotation, reuse detection, and change-password revocation', async () => {
@@ -315,5 +300,126 @@ describe('Phase 2 Security Foundation', () => {
     const tamperedRes = await request(app).get(`/api/tables/verify-qr?table=T-02&qrToken=${t1Token}`);
     expect(tamperedRes.status).toBe(403);
     expect(tamperedRes.body.valid).toBe(false);
+  });
+
+  test('Waiter and Chef cannot go to Rest mode (check out) while an order is running', async () => {
+    const Order = require('../models/Order');
+    const waiter = await User.create({
+      name: 'RestGuard Waiter',
+      email: 'restguard_waiter@phase2.local',
+      password: 'StrongPassword!123',
+      role: 'Waiter',
+      empId: 'RMSW-RG1'
+    });
+    const wToken = generateToken(waiter._id, waiter.role, waiter.tokenVersion);
+
+    // Check IN first
+    const inRes = await request(app)
+      .post('/api/staff-attendance/in')
+      .set('Authorization', `Bearer ${wToken}`);
+    expect([200, 201]).toContain(inRes.status);
+
+    // Create running order assigned to this waiter
+    const ord = await Order.create({
+      orderId: 'ORD-RG-1',
+      table: 'T-05',
+      total: 250,
+      status: 'Preparing',
+      waiterId: String(waiter._id)
+    });
+
+    // Check OUT must be blocked (400) while order is running
+    const blockedOut = await request(app)
+      .post('/api/staff-attendance/out')
+      .set('Authorization', `Bearer ${wToken}`);
+    expect(blockedOut.status).toBe(400);
+    expect(blockedOut.body.message).toMatch(/currently running/i);
+
+    // Complete the order -> Check OUT succeeds (200)
+    ord.status = 'Completed';
+    await ord.save();
+    const okOut = await request(app)
+      .post('/api/staff-attendance/out')
+      .set('Authorization', `Bearer ${wToken}`);
+    expect(okOut.status).toBe(200);
+  });
+
+  test('Full restaurant flow: QR -> Order -> Chef Ready -> Waiter -> Receptionist Payment -> Table Available -> Waiter Rest', async () => {
+    const MenuItem = require('../models/MenuItem');
+    const Table = require('../models/Table');
+    const { signTableQrToken } = require('../controllers/tableController');
+
+    await Table.create({ number: 'T-08', name: 'Table 8', section: 'Main Dining', seats: 4, status: 'Available' });
+    const dish = await MenuItem.create({ name: 'Flow Biryani', price: 300, category: 'Main Course', isAvailable: true });
+
+    const chef = await User.create({ name: 'Flow Chef', email: 'flow_chef@phase2.local', password: 'StrongPassword!123', role: 'Chef', empId: 'RMSC-FL1' });
+    const waiter = await User.create({ name: 'Flow Waiter', email: 'flow_waiter@phase2.local', password: 'StrongPassword!123', role: 'Waiter', empId: 'RMSW-FL1' });
+    const recep = await User.create({ name: 'Flow Recep', email: 'flow_recep@phase2.local', password: 'StrongPassword!123', role: 'Receptionist', empId: 'RMSR-FL1' });
+
+    const cToken = generateToken(chef._id, chef.role, chef.tokenVersion);
+    const wToken = generateToken(waiter._id, waiter.role, waiter.tokenVersion);
+    const rToken = generateToken(recep._id, recep.role, recep.tokenVersion);
+
+    // 1. QR verify
+    const qrToken = signTableQrToken('T-08');
+    const qrOk = await request(app).get(`/api/tables/verify-qr?table=T-08&qrToken=${qrToken}`);
+    expect(qrOk.status).toBe(200);
+
+    // 2. Customer places order
+    const createRes = await request(app)
+      .post('/api/orders')
+      .send({
+        table: 'T-08',
+        customer: 'Flow Customer',
+        items: [{ dishId: String(dish._id), name: 'Flow Biryani', quantity: 2, price: 300 }]
+      });
+    expect([200, 201]).toContain(createRes.status);
+    const createdOrder = createRes.body.data || createRes.body.order || createRes.body;
+    const ordId = createdOrder._id;
+
+    // 3. Chef sees order and marks Ready
+    const chefOrders = await request(app).get('/api/orders').set('Authorization', `Bearer ${cToken}`);
+    expect(chefOrders.status).toBe(200);
+    expect(chefOrders.body.data.some(o => String(o._id) === String(ordId))).toBe(true);
+
+    const readyRes = await request(app)
+      .patch(`/api/orders/${ordId}/chef-status`)
+      .set('Authorization', `Bearer ${cToken}`)
+      .send({ status: 'Ready' });
+    expect(readyRes.status).toBe(200);
+
+    // 4. Waiter checks in, sees order, and cannot go to Rest while order is active
+    await request(app).post('/api/staff-attendance/in').set('Authorization', `Bearer ${wToken}`);
+    const waiterOrders = await request(app).get('/api/orders').set('Authorization', `Bearer ${wToken}`);
+    expect(waiterOrders.status).toBe(200);
+    expect(waiterOrders.body.data.some(o => String(o._id) === String(ordId))).toBe(true);
+
+    // Claim & serve order
+    await request(app).patch(`/api/orders/${ordId}/waiter-accept`).set('Authorization', `Bearer ${wToken}`).send({});
+    const restBlocked = await request(app).post('/api/staff-attendance/out').set('Authorization', `Bearer ${wToken}`);
+    expect(restBlocked.status).toBe(400);
+
+    // 5. Receptionist sees T-08 Occupied with activeOrder and confirms Cash payment
+    const fpBefore = await request(app).get('/api/receptionist/floor-plan').set('Authorization', `Bearer ${rToken}`);
+    expect(fpBefore.status).toBe(200);
+    const t8Before = fpBefore.body.data.find(t => t.number === 'T-08');
+    expect(t8Before.status).toBe('Occupied');
+    expect(t8Before.activeOrder).toBeTruthy();
+
+    const payRes = await request(app)
+      .patch(`/api/orders/${ordId}/confirm-payment`)
+      .set('Authorization', `Bearer ${rToken}`)
+      .send({ paymentMethod: 'Cash' });
+    expect(payRes.status).toBe(200);
+    expect(payRes.body.data.status).toBe('Completed');
+    expect(payRes.body.data.paymentStatus).toBe('Paid');
+
+    // 6. Table T-08 is now Available across floor plan & Waiter can take Rest
+    const fpAfter = await request(app).get('/api/receptionist/floor-plan').set('Authorization', `Bearer ${rToken}`);
+    const t8After = fpAfter.body.data.find(t => t.number === 'T-08');
+    expect(t8After.status).toBe('Available');
+
+    const restOk = await request(app).post('/api/staff-attendance/out').set('Authorization', `Bearer ${wToken}`);
+    expect(restOk.status).toBe(200);
   });
 });

@@ -26,9 +26,18 @@ const { validate } = require('../middleware/validate');
 
 const authRateLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 30,
+  max: 100,
   standardHeaders: true,
   legacyHeaders: false,
+  skip: (req) => {
+    if (process.env.NODE_ENV !== 'production') {
+      const ip = req.ip || req.connection?.remoteAddress || '';
+      if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') {
+        return true;
+      }
+    }
+    return false;
+  },
   message: { success: false, message: 'Too many authentication attempts. Please try again later.' }
 });
 

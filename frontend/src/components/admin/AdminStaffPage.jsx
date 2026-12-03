@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Users, Plus, ShieldCheck, Clock, CheckCircle2, Search, Trash2, X, UserCheck, Shield, Eye, EyeOff, MoreVertical, Ban, Utensils, ClipboardList, ChefHat, AlertCircle } from 'lucide-react';
+import { Users, Plus, ShieldCheck, Clock, CheckCircle2, Search, Trash2, X, UserCheck, Shield, Eye, EyeOff, MoreVertical, Ban, Utensils, ClipboardList, ChefHat, AlertCircle, Edit, KeyRound, ArrowLeft } from 'lucide-react';
 import { api } from '../../services/api';
 import { subscribeSocketEvents, STAFF_SYNC_EVENTS } from '../../services/socket';
+import { matchesBranch, ADMIN_BRANCHES } from '../../utils/branchFilter';
 
-export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
+export default function AdminStaffPage({ subTab = 'staff-accounts', selectedBranch = 'All Branches' }) {
   const isManagerMode = subTab === 'staff-shifts';
   const [activeTab, setActiveTab] = useState('all'); // 'all', 'waiter', 'receptionist', 'chef', 'shifts'
   const [search, setSearch] = useState('');
@@ -15,6 +16,18 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
   const [toastMessage, setToastMessage] = useState(null);
   const [phoneWarning, setPhoneWarning] = useState('');
   const [deletionRequests, setDeletionRequests] = useState([]);
+  const [selectedDetailStaff, setSelectedDetailStaff] = useState(null);
+  const [detailNewPassword, setDetailNewPassword] = useState('');
+  const [detailConfirmPassword, setDetailConfirmPassword] = useState('');
+  const [showDetailPassword, setShowDetailPassword] = useState(false);
+  const [showChangePasswordForm, setShowChangePasswordForm] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
+
+  useEffect(() => {
+    setSelectedDetailStaff(null);
+    setActiveActionMenuId(null);
+    setMenuPosition(null);
+  }, [selectedBranch]);
 
   useEffect(() => {
     const handleOutsideClick = () => {
@@ -80,9 +93,8 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
       api.getOrders().catch(() => [])
     ]).then(([data, fetchedOrders]) => {
       let rawData = Array.isArray(data) ? data : [];
-      const hasManager = rawData.some(st => (st.role || '').toLowerCase().includes('manager'));
-      if (!hasManager) {
-        rawData = [...defaultManagerStaff, ...rawData];
+      if (rawData.length === 0 && (!selectedBranch || selectedBranch === 'All Branches')) {
+        rawData = [...defaultManagerStaff];
       }
 
       if (rawData && rawData.length > 0) {
@@ -166,6 +178,10 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
             documentUrl: stf.documentUrl || '',
             status: stf.status || 'Active',
             rating: '4.9 ★',
+            branch: stf.branch || 'Jubilee Hills (Main Branch)',
+            managerId: stf.managerId || '',
+            department: stf.department || 'Operations & Floor Management',
+            joinedDate: stf.joinedDate || '',
             checkInTime: stf.checkInTime || '09:45 AM',
             checkOutTime: stf.checkOutTime || '07:15 PM',
             scheduledShift: shiftText,
@@ -226,10 +242,46 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
       password: '',
       phone: '',
       documentUrl: '',
-      branch: 'Jubilee Hills (Main Branch)',
-      role: isManagerMode ? 'Waiter' : 'Manager'
+      branch: (selectedBranch && selectedBranch !== 'All Branches') ? selectedBranch : 'Jubilee Hills (Main Branch)',
+      role: isManagerMode ? 'Waiter' : (activeTab === 'employees' ? 'Waiter' : 'Manager')
     });
     setIsAddModalOpen(true);
+  };
+
+  const handleOpenDetailModal = (stf) => {
+    setSelectedDetailStaff(stf);
+    setDetailNewPassword('');
+    setDetailConfirmPassword('');
+    setShowDetailPassword(false);
+    setShowChangePasswordForm(false);
+  };
+
+  const handleUpdateDetailPassword = async (e) => {
+    e.preventDefault();
+    if (!selectedDetailStaff?.dbId) {
+      alert('This account is not linked to a database record.');
+      return;
+    }
+    if (!detailNewPassword || detailNewPassword.length < 8) {
+      alert('New password must be at least 8 characters long.');
+      return;
+    }
+    if (detailNewPassword !== detailConfirmPassword) {
+      alert('Passwords do not match.');
+      return;
+    }
+    setIsUpdatingPassword(true);
+    try {
+      await api.updateStaff(selectedDetailStaff.dbId, { password: detailNewPassword });
+      setDetailNewPassword('');
+      setDetailConfirmPassword('');
+      setShowChangePasswordForm(false);
+      showToast(`Password updated for ${selectedDetailStaff.name}!`);
+    } catch (err) {
+      alert(`Failed to update password: ${err.message}`);
+    } finally {
+      setIsUpdatingPassword(false);
+    }
   };
 
   const handleOpenEditModal = (stf) => {
@@ -313,11 +365,16 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
     }
 
     if (editingStaff) {
+      if (formData.password && formData.password.length < 8) {
+        alert('Password must be at least 8 characters long.');
+        return;
+      }
       const updatePayload = {
         name: formData.name,
         email: formData.email,
         phone: formData.phone,
         documentUrl: formData.documentUrl,
+        branch: formData.branch,
         role: formData.role
       };
       if (formData.password) {
@@ -329,15 +386,18 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
           await api.updateStaff(editingStaff.dbId, updatePayload);
         }
         showToast(`Staff member "${formData.name}" updated successfully!`);
-        fetchStaff();
+        setIsAddModalOpen(false);
+        setEditingStaff(null);
+        await fetchStaff();
+        if (selectedDetailStaff && (selectedDetailStaff.dbId === editingStaff.dbId || selectedDetailStaff.id === editingStaff.id)) {
+          setSelectedDetailStaff(prev => prev ? { ...prev, ...updatePayload } : null);
+        }
       } catch (err) {
-        console.warn('Update staff error:', err.message);
-        setStaffMembers(staffMembers.map(s => s.id === editingStaff.id ? { ...s, ...updatePayload } : s));
-        showToast(`Staff member "${formData.name}" updated locally!`);
+        alert(`Failed to update staff member: ${err.message}`);
       }
     } else {
-      if (!formData.password) {
-        alert('Please enter account password for new staff member.');
+      if (!formData.password || formData.password.length < 8) {
+        alert('Please enter an account password (at least 8 characters) for the new staff member.');
         return;
       }
       const role = formData.role || 'Waiter';
@@ -419,16 +479,19 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
     }
   };
 
-  const visibleStaff = staffMembers.filter(stf => {
+  const allManagersList = staffMembers.filter(stf => {
     const roleNorm = (stf.role || '').toLowerCase().trim();
-    const isManagerRole = roleNorm.includes('manager') && !roleNorm.includes('admin');
-    const isOperationalRole = ['waiter', 'receptionist', 'chef', 'head chef'].includes(roleNorm);
-
-    if (!isManagerMode) {
-      return isManagerRole;
-    }
-    return isOperationalRole;
+    return roleNorm.includes('manager') && !roleNorm.includes('admin') && matchesBranch(stf.branch, selectedBranch);
   });
+
+  const allEmployeesList = staffMembers.filter(stf => {
+    const roleNorm = (stf.role || '').toLowerCase().trim();
+    return ['waiter', 'receptionist', 'chef', 'head chef'].includes(roleNorm) && matchesBranch(stf.branch, selectedBranch);
+  });
+
+  const visibleStaff = isManagerMode
+    ? allEmployeesList
+    : (activeTab === 'employees' ? allEmployeesList : allManagersList);
 
   const filteredStaff = visibleStaff.filter(stf => {
     const matchesSearch = stf.name.toLowerCase().includes(search.toLowerCase()) || 
@@ -496,6 +559,271 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
         </div>
       )}
 
+      {selectedDetailStaff ? (() => {
+        const isMgr = (selectedDetailStaff.role || '').toLowerCase().includes('manager');
+        const mgrDbId = String(selectedDetailStaff.dbId || selectedDetailStaff.id || '');
+        const mgrBranch = String(selectedDetailStaff.branch || '').trim().toLowerCase();
+        const teamEmployees = isMgr
+          ? allEmployeesList.filter((emp) => {
+              if (emp.managerId && mgrDbId && String(emp.managerId) === mgrDbId) return true;
+              if (!emp.managerId || emp.managerId === '') {
+                return !mgrBranch || String(emp.branch || '').trim().toLowerCase() === mgrBranch;
+              }
+              return !mgrBranch || String(emp.branch || '').trim().toLowerCase() === mgrBranch;
+            })
+          : [];
+
+        return (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1.25rem' }}>
+            {/* Top Header & Back Button */}
+            <div className="admin-dashboard-header" style={{ alignItems: 'flex-start' }}>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDetailStaff(null)}
+                  className="btn"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: '0.45rem', backgroundColor: '#FFFFFF', color: '#0F2A1D', border: '1px solid #CBD5E1', fontWeight: 700, padding: '0.4rem 0.85rem', fontSize: '0.82rem', marginBottom: '0.65rem' }}
+                >
+                  <ArrowLeft size={15} /> Back to Staff Management
+                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+                  <h1 className="admin-page-title" style={{ margin: 0 }}>{selectedDetailStaff.name}</h1>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, padding: '0.25rem 0.65rem', borderRadius: '6px', backgroundColor: '#E2F1E8', color: '#1E4636' }}>
+                    {selectedDetailStaff.id}
+                  </span>
+                  <span className={`status-badge-unified ${selectedDetailStaff.status === 'Suspended' ? 'is-cancelled' : 'is-ready'}`}>
+                    {selectedDetailStaff.status || 'Active'}
+                  </span>
+                </div>
+                <p className="admin-page-subtitle" style={{ marginTop: '0.25rem' }}>
+                  {selectedDetailStaff.role} • {selectedDetailStaff.branch || 'Jubilee Hills (Main Branch)'}
+                </p>
+              </div>
+            </div>
+
+            {/* Quick CRUD Action Bar */}
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.65rem' }}>
+              <button
+                type="button"
+                onClick={() => handleOpenEditModal(selectedDetailStaff)}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.55rem 1rem', borderRadius: '8px', border: '1px solid #1E4636', backgroundColor: '#1E4636', color: '#FFFFFF', fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer' }}
+              >
+                <Edit size={14} /> Edit Details
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowChangePasswordForm(prev => !prev);
+                  setDetailNewPassword('');
+                  setDetailConfirmPassword('');
+                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.55rem 1rem', borderRadius: '8px', border: '1px solid #F59E0B', backgroundColor: showChangePasswordForm ? '#FEF3C7' : '#FFFBEB', color: '#92400E', fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer' }}
+              >
+                <KeyRound size={14} /> Change Password
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  handleToggleSuspendStaff(selectedDetailStaff);
+                  setSelectedDetailStaff(prev => prev ? { ...prev, status: prev.status === 'Suspended' ? 'Active' : 'Suspended' } : null);
+                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.55rem 1rem', borderRadius: '8px', border: '1px solid #FDBA74', backgroundColor: '#FFF7ED', color: '#C2410C', fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer' }}
+              >
+                <Ban size={14} /> {selectedDetailStaff.status === 'Suspended' ? 'Reactivate Account' : 'Suspend Account'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const target = selectedDetailStaff;
+                  setSelectedDetailStaff(null);
+                  handleDeleteStaff(target);
+                }}
+                style={{ display: 'inline-flex', alignItems: 'center', gap: '0.4rem', padding: '0.55rem 1rem', borderRadius: '8px', border: '1px solid #FECACA', backgroundColor: '#FEF2F2', color: '#DC2626', fontWeight: 700, fontSize: '0.84rem', cursor: 'pointer' }}
+              >
+                <Trash2 size={14} /> Delete Account
+              </button>
+            </div>
+
+            {/* Full Profile Details Card */}
+            <div className="admin-card" style={{ padding: '1.25rem 1.5rem' }}>
+              <h2 className="admin-card-title" style={{ marginBottom: '1rem', fontSize: '1rem' }}>Profile &amp; Shift Information</h2>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '1rem' }}>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Email</div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>{selectedDetailStaff.email || '—'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Phone</div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>{selectedDetailStaff.phone || '—'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Branch</div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>{selectedDetailStaff.branch || 'Jubilee Hills (Main Branch)'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Department</div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>{selectedDetailStaff.department || 'Operations & Floor Management'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Scheduled Shift</div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>{selectedDetailStaff.scheduledShift || '09:00 AM – 06:00 PM'}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B', textTransform: 'uppercase' }}>Attendance &amp; Hours</div>
+                  <div style={{ fontSize: '0.94rem', fontWeight: 600, color: '#0F172A', marginTop: '2px' }}>
+                    {selectedDetailStaff.attendanceStatus || 'Offline'} ({selectedDetailStaff.hoursLogged || '0m'})
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Edit Password Card (visible only when Change Password is clicked) */}
+            {showChangePasswordForm && (
+            <form onSubmit={handleUpdateDetailPassword} style={{ backgroundColor: '#FFFBEB', padding: '1.15rem 1.4rem', borderRadius: '14px', border: '1px solid #FDE68A' }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '0.85rem' }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 800, color: '#92400E', fontSize: '0.95rem' }}>
+                  <KeyRound size={17} />
+                  <span>Edit {selectedDetailStaff.role} Password</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowChangePasswordForm(false)}
+                  style={{ background: 'none', border: 'none', color: '#92400E', fontWeight: 700, fontSize: '0.82rem', cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '0.85rem', alignItems: 'end' }}>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#78350F', marginBottom: '0.3rem' }}>New Password (min 8 chars)</label>
+                  <div style={{ position: 'relative' }}>
+                    <input
+                      type={showDetailPassword ? 'text' : 'password'}
+                      value={detailNewPassword}
+                      onChange={(e) => setDetailNewPassword(e.target.value)}
+                      placeholder="Enter new password"
+                      className="form-control"
+                      style={{ paddingRight: '2.2rem', fontSize: '0.88rem' }}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowDetailPassword(prev => !prev)}
+                      style={{ position: 'absolute', right: '8px', top: '50%', transform: 'translateY(-50%)', background: 'none', border: 'none', cursor: 'pointer', color: '#64748B' }}
+                    >
+                      {showDetailPassword ? <EyeOff size={15} /> : <Eye size={15} />}
+                    </button>
+                  </div>
+                </div>
+                <div>
+                  <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 700, color: '#78350F', marginBottom: '0.3rem' }}>Confirm Password</label>
+                  <input
+                    type={showDetailPassword ? 'text' : 'password'}
+                    value={detailConfirmPassword}
+                    onChange={(e) => setDetailConfirmPassword(e.target.value)}
+                    placeholder="Re-enter password"
+                    className="form-control"
+                    style={{ fontSize: '0.88rem' }}
+                  />
+                </div>
+                <button
+                  type="submit"
+                  disabled={isUpdatingPassword}
+                  className="btn btn-primary"
+                  style={{ backgroundColor: '#1E4636', color: '#FFFFFF', height: '40px', fontWeight: 700, fontSize: '0.86rem' }}
+                >
+                  {isUpdatingPassword ? 'Updating...' : 'Update Password'}
+                </button>
+              </div>
+            </form>
+            )}
+
+            {/* Employees Under This Manager */}
+            {isMgr && (
+              <div className="admin-card">
+                <div className="admin-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <h2 className="admin-card-title" style={{ margin: 0 }}>Employees ({teamEmployees.length})</h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingStaff(null);
+                      setPhoneWarning('');
+                      setFormData({
+                        name: '',
+                        email: '',
+                        password: '',
+                        phone: '',
+                        documentUrl: '',
+                        branch: selectedDetailStaff.branch || 'Jubilee Hills (Main Branch)',
+                        role: 'Waiter'
+                      });
+                      setIsAddModalOpen(true);
+                    }}
+                    className="btn btn-primary"
+                    style={{ backgroundColor: '#1E4636', color: '#FFFFFF', fontSize: '0.82rem', padding: '0.45rem 0.9rem' }}
+                  >
+                    + Add Employee
+                  </button>
+                </div>
+                {teamEmployees.length === 0 ? (
+                  <div style={{ padding: '2rem', textAlign: 'center', color: '#64748B', fontSize: '0.9rem' }}>
+                    No employees found for this branch.
+                  </div>
+                ) : (
+                  <div className="admin-table-wrapper" style={{ overflowX: 'auto' }}>
+                    <table className="admin-data-table" style={{ minWidth: '720px' }}>
+                      <thead>
+                        <tr>
+                          <th>ID</th>
+                          <th>Name</th>
+                          <th>Role</th>
+                          <th>Email &amp; Phone</th>
+                          <th>Status</th>
+                          <th style={{ textAlign: 'right' }}>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {teamEmployees.map((emp) => (
+                          <tr key={emp.id}>
+                            <td style={{ fontWeight: 700, color: '#1E4636' }}>{emp.id}</td>
+                            <td style={{ fontWeight: 700 }}>{emp.name}</td>
+                            <td>{getRoleBadge(emp.role)}</td>
+                            <td>
+                              <div>{emp.email}</div>
+                              <div style={{ fontSize: '0.75rem', color: '#64748B' }}>{emp.phone}</div>
+                            </td>
+                            <td>
+                              <span className={`status-badge-unified ${emp.status === 'Suspended' ? 'is-cancelled' : 'is-ready'}`}>
+                                {emp.status || 'Active'}
+                              </span>
+                            </td>
+                            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                              <button
+                                type="button"
+                                onClick={() => handleOpenEditModal(emp)}
+                                style={{ marginRight: '0.45rem', padding: '0.35rem 0.7rem', borderRadius: '6px', border: '1px solid #CBD5E1', backgroundColor: '#FFFFFF', color: '#0F172A', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeleteStaff(emp)}
+                                style={{ padding: '0.35rem 0.7rem', borderRadius: '6px', border: '1px solid #FECACA', backgroundColor: '#FEF2F2', color: '#DC2626', fontSize: '0.78rem', fontWeight: 600, cursor: 'pointer' }}
+                              >
+                                Delete
+                              </button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        );
+      })() : (
+      <>
       {/* Page Header */}
       <div className="admin-dashboard-header">
         <div>
@@ -587,8 +915,17 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
               className={`admin-pill-btn ${activeTab === 'all' ? 'is-active' : ''}`}
               onClick={() => setActiveTab('all')}
             >
-              {isManagerMode ? `All Staff (${visibleStaff.length})` : `All Managers (${visibleStaff.length})`}
+              {isManagerMode ? `All Staff (${visibleStaff.length})` : `All Managers (${allManagersList.length})`}
             </button>
+
+            {!isManagerMode && (
+              <button
+                className={`admin-pill-btn ${activeTab === 'employees' ? 'is-active' : ''}`}
+                onClick={() => setActiveTab('employees')}
+              >
+                All Employees ({allEmployeesList.length})
+              </button>
+            )}
 
             {isManagerMode && (
               <>
@@ -650,7 +987,12 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
                   </tr>
                 ) : (
                   filteredStaff.map((stf) => (
-                    <tr key={stf.id}>
+                    <tr
+                      key={stf.id}
+                      onClick={() => handleOpenDetailModal(stf)}
+                      style={{ cursor: 'pointer' }}
+                      title="Click to view full details & employees"
+                    >
                       <td className="font-mono text-sm" style={{ fontWeight: 700, color: '#1E4636' }}>{stf.id}</td>
                       <td>
                         <div style={{ fontWeight: 700, color: '#0F2A1D' }}>{stf.name}</div>
@@ -747,6 +1089,8 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
           </div>
         </div>
       )}
+      </>
+      )}
 
       {/* Floating Fixed Action Popup Overlay */}
       {activeActionMenuId && menuPosition && menuPosition.staff && (
@@ -764,6 +1108,62 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
           padding: '0.35rem 0',
           animation: 'fadeIn 0.15s ease-in-out'
         }}>
+          {/* View Details Option */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const target = menuPosition.staff;
+              setActiveActionMenuId(null);
+              setMenuPosition(null);
+              if (target) handleOpenDetailModal(target);
+            }}
+            style={{
+              width: '100%',
+              padding: '0.55rem 0.95rem',
+              background: 'none',
+              border: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.55rem',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              color: '#0F2A1D',
+              cursor: 'pointer',
+              textAlign: 'left'
+            }}
+          >
+            <Eye size={14} color="#0F2A1D" />
+            <span>View Details</span>
+          </button>
+
+          {/* Edit / Password Option */}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              const target = menuPosition.staff;
+              setActiveActionMenuId(null);
+              setMenuPosition(null);
+              if (target) handleOpenEditModal(target);
+            }}
+            style={{
+              width: '100%',
+              padding: '0.55rem 0.95rem',
+              background: 'none',
+              border: 'none',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.55rem',
+              fontSize: '0.84rem',
+              fontWeight: 600,
+              color: '#1E4636',
+              cursor: 'pointer',
+              textAlign: 'left'
+            }}
+          >
+            <Edit size={14} color="#1E4636" />
+            <span>Edit &amp; Password</span>
+          </button>
+
           {/* Suspend / Reactivate Option */}
           <button
             onClick={(e) => {
@@ -882,15 +1282,20 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
             {/* Modal Form */}
             <form onSubmit={handleCreateStaff} style={{ padding: '1.25rem 1.5rem', overflowY: 'auto' }} autoComplete="off">
               
-              {/* STAFF ROLE SELECTION (WAITER, RECEPTIONIST, CHEF) */}
+              {/* STAFF ROLE SELECTION */}
               <div className="admin-form-group mb-3">
                 <label className="form-label" style={{ fontWeight: 700 }}>Select Staff Role *</label>
-                <div style={{ display: 'grid', gridTemplateColumns: isManagerMode ? 'repeat(3, 1fr)' : '1fr', gap: '0.6rem' }}>
-                  {isManagerMode ? [
+                <div style={{ display: 'grid', gridTemplateColumns: isManagerMode ? 'repeat(3, 1fr)' : 'repeat(2, 1fr)', gap: '0.6rem' }}>
+                  {(isManagerMode ? [
                     { id: 'Waiter', label: '🍽️ Waiter', desc: 'Table Service & Orders' },
                     { id: 'Receptionist', label: '📋 Receptionist', desc: 'Host & Reservations' },
                     { id: 'Chef', label: '👨‍🍳 Chef', desc: 'Kitchen & KDS Prep' }
-                  ].map(r => (
+                  ] : [
+                    { id: 'Manager', label: '👑 Manager', desc: 'Branch Operations' },
+                    { id: 'Waiter', label: '🍽️ Waiter', desc: 'Table Service & Orders' },
+                    { id: 'Receptionist', label: '📋 Receptionist', desc: 'Host & Reservations' },
+                    { id: 'Chef', label: '👨‍🍳 Chef', desc: 'Kitchen & KDS Prep' }
+                  ]).map(r => (
                     <button
                       type="button"
                       key={r.id}
@@ -911,11 +1316,7 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
                       <div style={{ fontSize: '0.9rem', fontWeight: 800 }}>{r.label}</div>
                       <div style={{ fontSize: '0.68rem', opacity: 0.85, marginTop: '2px' }}>{r.desc}</div>
                     </button>
-                  )) : (
-                    <div style={{ backgroundColor: '#E2F1E8', padding: '0.75rem 1rem', borderRadius: '8px', color: '#1E4636', fontWeight: '800' }}>
-                      👑 Restaurant Manager (L2 Admin Access)
-                    </div>
-                  )}
+                  ))}
                 </div>
               </div>
 
@@ -931,6 +1332,19 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
                   autoComplete="off"
                   required
                 />
+              </div>
+
+              <div className="admin-form-group mb-3">
+                <label className="form-label" style={{ fontWeight: 700 }}>Assigned Branch *</label>
+                <select
+                  className="form-control"
+                  value={formData.branch}
+                  onChange={(e) => setFormData({ ...formData, branch: e.target.value })}
+                >
+                  {ADMIN_BRANCHES.filter(b => b !== 'All Branches').map((b) => (
+                    <option key={b} value={b}>{b}</option>
+                  ))}
+                </select>
               </div>
 
               <div className="admin-form-group mb-3">
@@ -1073,7 +1487,7 @@ export default function AdminStaffPage({ subTab = 'staff-accounts' }) {
                   className="btn btn-primary"
                   style={{ backgroundColor: '#1E4636', color: '#FFFFFF', padding: '0.65rem 1.4rem' }}
                 >
-                  {editingStaff ? 'Save Changes' : (isManagerMode ? `Add ${formData.role}` : 'Add Manager')}
+                  {editingStaff ? 'Save Changes' : `Add ${formData.role || 'Staff'}`}
                 </button>
               </div>
 

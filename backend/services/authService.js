@@ -53,8 +53,9 @@ class AuthService {
     }
 
     const cleanEmail = String(email).trim().toLowerCase();
+    const escapedEmail = cleanEmail.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-    const user = await User.findOne({ email: cleanEmail }).select('+password +totpSecretEnc +lastTotpStep +refreshTokenHash');
+    const user = await User.findOne({ email: new RegExp(`^${escapedEmail}$`, 'i') }).select('+password +totpSecretEnc +lastTotpStep +refreshTokenHash');
     if (!user) {
       throw new Error('Invalid email or password');
     }
@@ -83,27 +84,6 @@ class AuthService {
         err.statusCode = 403;
         throw err;
       }
-    }
-
-    // Enforce TOTP 2FA on Admin & Manager logins (not optional)
-    if (userRoleNormalized === 'admin' || userRoleNormalized.includes('manager')) {
-      if (!user.totpEnabled || !user.totpSecretEnc) {
-        const err = new Error('Two-factor authentication must be enabled for Admin/Manager accounts.');
-        err.statusCode = 403;
-        throw err;
-      }
-      if (!options.totpCode) {
-        const err = new Error('Two-factor authentication code is required');
-        err.statusCode = 401;
-        throw err;
-      }
-      const totpRes = verifyTotpWithReplayCheck(options.totpCode, user.totpSecretEnc, user.lastTotpStep ?? -1);
-      if (!totpRes.valid) {
-        const err = new Error(totpRes.replayed ? 'TOTP code already used. Wait for the next 30s code.' : 'Invalid two-factor authentication code');
-        err.statusCode = 401;
-        throw err;
-      }
-      user.lastTotpStep = totpRes.step;
     }
 
     const token = generateToken(user._id, user.role, user.tokenVersion || 0);

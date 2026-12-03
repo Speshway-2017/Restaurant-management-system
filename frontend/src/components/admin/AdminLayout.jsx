@@ -92,7 +92,21 @@ export default function AdminLayout({ setActivePage }) {
   const [activeTab, setActiveTab] = useState(() => getTabFromCurrentPath());
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [selectedBranch, setSelectedBranch] = useState('Jubilee Hills (Main Branch)');
+  const [selectedBranch, setSelectedBranch] = useState(() => {
+    try {
+      return sessionStorage.getItem('flavora_admin_selected_branch') || 'Jubilee Hills (Main Branch)';
+    } catch {
+      return 'Jubilee Hills (Main Branch)';
+    }
+  });
+
+  const handleBranchChange = (nextBranch) => {
+    setSelectedBranch(nextBranch);
+    try {
+      sessionStorage.setItem('flavora_admin_selected_branch', nextBranch);
+      window.dispatchEvent(new CustomEvent('flavora_branch_changed', { detail: { branch: nextBranch } }));
+    } catch {}
+  };
   const [unreadNotifications, setUnreadNotifications] = useState(4);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [notifMenuOpen, setNotifMenuOpen] = useState(false);
@@ -247,6 +261,7 @@ export default function AdminLayout({ setActivePage }) {
   }, []);
 
   const branches = [
+    'All Branches',
     'Jubilee Hills (Main Branch)',
     'Banjara Hills Branch',
     'Gachibowli Branch',
@@ -256,7 +271,7 @@ export default function AdminLayout({ setActivePage }) {
   const handleNextBranch = () => {
     const currentIndex = branches.indexOf(selectedBranch);
     const nextIndex = (currentIndex + 1) % branches.length;
-    setSelectedBranch(branches[nextIndex]);
+    handleBranchChange(branches[nextIndex]);
   };
 
   const navigationItems = [
@@ -300,9 +315,9 @@ export default function AdminLayout({ setActivePage }) {
   const renderActiveView = () => {
     switch (activeTab) {
       case 'dashboard':
-        return <AdminDashboardHome setActiveTab={setActiveTab} />;
+        return <AdminDashboardHome setActiveTab={setActiveTab} selectedBranch={selectedBranch} />;
       case 'menu-mgmt':
-        return <AdminMenuPage />;
+        return <AdminMenuPage selectedBranch={selectedBranch} />;
       case 'public-pages':
         return <AdminPublicPagesPage setActivePage={setActivePage} setActiveTab={setActiveTab} />;
       case 'blogs':
@@ -310,20 +325,20 @@ export default function AdminLayout({ setActivePage }) {
       case 'gallery':
         return <AdminGalleryPage />;
       case 'tables':
-        return <AdminTablesPage />;
+        return <AdminTablesPage selectedBranch={selectedBranch} />;
       case 'reservations':
-        return <AdminReservationsPage />;
+        return <AdminReservationsPage selectedBranch={selectedBranch} />;
       case 'staff-accounts':
       case 'staff-shifts':
-        return <AdminStaffPage subTab={activeTab} />;
+        return <AdminStaffPage subTab={activeTab} selectedBranch={selectedBranch} />;
       case 'inventory':
-        return <AdminInventoryPage />;
+        return <AdminInventoryPage selectedBranch={selectedBranch} />;
       case 'coupons':
         return <AdminCouponsPage />;
       case 'analytics':
-        return <AdminAnalyticsPage setActiveTab={setActiveTab} />;
+        return <AdminAnalyticsPage setActiveTab={setActiveTab} selectedBranch={selectedBranch} />;
       case 'payments':
-        return <AdminPaymentsPage />;
+        return <AdminPaymentsPage selectedBranch={selectedBranch} />;
       case 'reviews':
         return <AdminReviewsPage />;
       case 'profile':
@@ -457,7 +472,7 @@ export default function AdminLayout({ setActivePage }) {
               <Building2 size={16} color="#1E4636" />
               <select
                 value={selectedBranch}
-                onChange={(e) => setSelectedBranch(e.target.value)}
+                onChange={(e) => handleBranchChange(e.target.value)}
                 className="admin-branch-dropdown"
                 aria-label="Select branch"
               >

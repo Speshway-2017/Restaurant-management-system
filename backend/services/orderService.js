@@ -558,14 +558,19 @@ class OrderService {
       }
 
       if (forceStatus === 'Available') {
-        await Table.findOneAndUpdate(
+        const updatedTbl = await Table.findOneAndUpdate(
           { $or: [{ number: exactRegex }, { name: exactRegex }] },
-          { status: 'Available', currentOrder: '', activeSessionId: null }
+          { status: 'Available', currentOrder: '', activeSessionId: null, cleaningUntil: null },
+          { new: true }
         );
         await TableSession.updateMany(
           { $or: [{ tableNum: exactRegex }, { mergedTableNums: exactRegex }], status: 'ACTIVE' },
           { status: 'CLOSED', closedAt: new Date() }
         );
+        try {
+          const { notifyTableUpdated } = require('../socket');
+          if (updatedTbl && notifyTableUpdated) notifyTableUpdated(updatedTbl);
+        } catch (e) { }
         return;
       }
 
@@ -939,9 +944,9 @@ class OrderService {
       throw new Error('Order not found');
     }
 
-    const isPaid = existingOrder.paymentStatus === 'Paid' || existingOrder.payment === 'Paid' || existingOrder.status === 'Paid' || existingOrder.status === 'Completed';
-    if (!isPaid) {
-      throw new Error('Cannot confirm payment. Customer payment has not been marked as Paid.');
+    const ordStatusLower = String(existingOrder.status || '').toLowerCase();
+    if (ordStatusLower === 'cancelled' || ordStatusLower === 'expired') {
+      throw new Error('Cannot confirm payment for a cancelled or expired order.');
     }
 
     if (existingOrder.waiterPaymentConfirmation === 'CONFIRMED') {
@@ -954,9 +959,13 @@ class OrderService {
     existingOrder.waiterPaymentConfirmation = 'CONFIRMED';
     existingOrder.waiterPaymentConfirmedBy = staffName;
     existingOrder.waiterPaymentConfirmedAt = new Date();
+    if (waiterData.paymentMethod) {
+      existingOrder.paymentMethod = String(waiterData.paymentMethod).trim();
+    }
     existingOrder.status = 'Completed';
     existingOrder.payment = 'Paid';
     existingOrder.paymentStatus = 'Paid';
+    existingOrder.paidAt = existingOrder.paidAt || new Date();
     if (staffId && !existingOrder.waiterId) {
       existingOrder.waiterId = staffId;
       existingOrder.waiterName = staffName;
@@ -964,8 +973,27 @@ class OrderService {
 
     await existingOrder.save();
     if (existingOrder.table) {
-      await this.syncTableStatusForOrder(existingOrder.table, 'Cleaning');
+      await this.syncTableStatusForOrder(existingOrder.table, 'Available');
     }
+
+    // Update Guest Loyalty Points & Visit Count in MongoDB
+    try {
+      const Guest = require('../models/Guest');
+      const phoneNum = existingOrder.phone || '';
+      const customerName = existingOrder.customer || existingOrder.guestName || 'Guest Diner';
+      if (phoneNum && phoneNum.length >= 10) {
+        const pointsEarned = Math.floor((existingOrder.total || existingOrder.totalAmount || 100) / 10);
+        await Guest.findOneAndUpdate(
+          { phone: phoneNum },
+          {
+            $set: { name: customerName, lastVisitDate: new Date() },
+            $inc: { visitCount: 1, loyaltyPoints: pointsEarned }
+          },
+          { upsert: true, new: true }
+        );
+      }
+    } catch (e) { }
+
     return existingOrder;
   }
   async expireUnpaidOrders(now = new Date()) {
@@ -974,7 +1002,7 @@ class OrderService {
     const expiredFilter = {
       paymentStatus: { $ne: 'Paid' },
       payment: { $ne: 'Paid' },
-      status: { $nin: ['Cancelled', 'Expired', 'Completed'] },
+      status: { $in: ['Placed', 'Pending'] },
       expiresAt: { $lte: now }
     };
 

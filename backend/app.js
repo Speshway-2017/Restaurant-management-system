@@ -44,7 +44,10 @@ const isAllowedOrigin = (origin) => {
     .filter(Boolean);
   if (configured.includes(origin)) return true;
   if (origin === 'https://restaurant.speshway.site' || origin.endsWith('.speshway.site')) return true;
-  if (process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+  if (
+    process.env.NODE_ENV !== 'production' &&
+    /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/.test(origin)
+  ) {
     return true;
   }
   return false;
@@ -64,12 +67,21 @@ app.options('*', cors());
 app.use(cookieParser());
 app.use(hpp());
 
-// Global rate limit
+// Global rate limit (high ceiling for multi-portal restaurant Wi-Fi / polling; skip localhost in dev)
 app.use(rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 1000,
+  max: 10000,
   standardHeaders: true,
-  legacyHeaders: false
+  legacyHeaders: false,
+  skip: (req) => {
+    if (process.env.NODE_ENV !== 'production') {
+      const ip = req.ip || req.connection?.remoteAddress || '';
+      if (ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1') {
+        return true;
+      }
+    }
+    return false;
+  }
 }));
 
 // Raw-body payment webhook MUST be mounted before express.json()

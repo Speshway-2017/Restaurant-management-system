@@ -33,7 +33,7 @@ const getOrders = async (req, res) => {
         ];
       } else if (userRole.includes('waiter') || userRole.includes('chef') || userRole.includes('receptionist')) {
         const andConditions = [];
-        if (req.user.managerId) {
+        if (req.user.managerId && !userRole.includes('chef') && !userRole.includes('waiter')) {
           andConditions.push({
             $or: [
               { managerId: req.user.managerId.toString() },
@@ -42,18 +42,43 @@ const getOrders = async (req, res) => {
             ]
           });
         }
-        // Waiter sees only their own / assigned-table real-time active orders
+        // Waiter sees their own orders, assigned-table orders, and unassigned floor QR orders
         if (userRole.includes('waiter')) {
           const Table = require('../models/Table');
           const assignedTables = await Table.find({
             assignedWaiterId: req.user._id.toString()
           }).select('number name').lean();
-          const assignedTableNums = [...new Set(
-            assignedTables.flatMap((t) => [t.number, t.name]).filter(Boolean)
-          )];
-          const waiterOr = [{ waiterId: req.user._id.toString() }];
-          if (assignedTableNums.length > 0) {
-            waiterOr.push({ table: { $in: assignedTableNums } });
+          const assignedTableVariants = new Set();
+          for (const t of assignedTables) {
+            [t.number, t.name].filter(Boolean).forEach((val) => {
+              const raw = String(val).trim();
+              assignedTableVariants.add(raw);
+              const digits = raw.replace(/[^0-9]/g, '');
+              if (digits) {
+                const n = String(parseInt(digits, 10));
+                const pad = n.padStart(2, '0');
+                assignedTableVariants.add(n);
+                assignedTableVariants.add(pad);
+                assignedTableVariants.add(`T-${pad}`);
+                assignedTableVariants.add(`Table ${pad}`);
+                assignedTableVariants.add(`Table ${n}`);
+              }
+            });
+          }
+          const waiterOr = [
+            { waiterId: req.user._id.toString() },
+            { waiterId: { $in: ['', null] } },
+            { waiterId: { $exists: false } }
+          ];
+          if (req.user.name && String(req.user.name).trim()) {
+            const firstToken = String(req.user.name).trim().split(/\s+/).filter(t => t.toLowerCase() !== 'waiter')[0];
+            if (firstToken && firstToken.length >= 3) {
+              const esc = firstToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              waiterOr.push({ waiterName: { $regex: esc, $options: 'i' } });
+            }
+          }
+          if (assignedTableVariants.size > 0) {
+            waiterOr.push({ table: { $in: [...assignedTableVariants] } });
           }
           andConditions.push({ $or: waiterOr });
           query.status = { $nin: ['Completed', 'Cancelled', 'Expired'] };
@@ -795,10 +820,24 @@ const confirmWaiterPayment = async (req, res) => {
       if (socket.notifyOrderStatusUpdated) {
         socket.notifyOrderStatusUpdated(updated, {
           status: updated.status,
+          paymentStatus: updated.paymentStatus,
+          paymentMethod: updated.paymentMethod,
           waiterPaymentConfirmation: 'CONFIRMED',
           waiterPaymentConfirmedBy: updated.waiterPaymentConfirmedBy,
           waiterPaymentConfirmedAt: updated.waiterPaymentConfirmedAt
         });
+      }
+      if (socket.emitDomainEvent) {
+        const payPayload = {
+          orderId: updated.orderId || updated._id,
+          table: updated.table,
+          amount: updated.total || updated.totalAmount || 0,
+          paymentMethod: updated.paymentMethod || 'Cash',
+          paymentStatus: 'Paid',
+          status: 'Completed'
+        };
+        socket.emitDomainEvent('payment_updated', payPayload);
+        socket.emitDomainEvent('payment_created', payPayload);
       }
     } catch (sErr) {
       console.warn('Socket error in confirmWaiterPayment:', sErr.message);

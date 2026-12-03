@@ -164,7 +164,9 @@ const request = async (endpoint, options = {}) => {
     }
 
     if (!response.ok) {
-      throw new Error(data.message || 'API Request Failed');
+      const apiError = new Error(data.message || 'API Request Failed');
+      apiError.status = response.status;
+      throw apiError;
     }
     return data.data || data;
   } catch (error) {

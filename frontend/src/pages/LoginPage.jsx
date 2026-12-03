@@ -199,12 +199,27 @@ export default function LoginPage({ setActivePage }) {
         localStorage.removeItem('flavora_user_data');
 
         const rawMsg = (err && err.message) ? String(err.message) : '';
-        if (rawMsg.includes('403') || rawMsg.toLowerCase().includes('permission')) {
+        const lowerMsg = rawMsg.toLowerCase();
+        const status = err && typeof err.status === 'number' ? err.status : null;
+        if (status === 429 || lowerMsg.includes('429') || lowerMsg.includes('too many requests') || lowerMsg.includes('too many authentication attempts') || lowerMsg.includes('try again later')) {
+          setErrorMessage(rawMsg.includes('Too many') ? rawMsg : 'Too many requests. Please wait a moment and try again.');
+        } else if (lowerMsg.includes('blocked') || lowerMsg.includes('suspended') || lowerMsg.includes('access denied')) {
+          setErrorMessage(rawMsg);
+        } else if (status === 403 || rawMsg.includes('403') || lowerMsg.includes('permission')) {
           setErrorMessage('You do not have permission to access this dashboard.');
-        } else if (rawMsg.toLowerCase().includes('failed to fetch') || rawMsg.toLowerCase().includes('network')) {
+        } else if (lowerMsg.includes('cors')) {
+          setErrorMessage('Connection blocked by backend CORS policy. Please restart the backend server.');
+        } else if (lowerMsg.includes('failed to fetch') || lowerMsg.includes('network')) {
           setErrorMessage('Unable to connect to the server. Please try again.');
-        } else {
+        } else if (
+          status === 401 ||
+          lowerMsg.includes('invalid email') ||
+          lowerMsg.includes('invalid password') ||
+          lowerMsg.includes('invalid credentials')
+        ) {
           setErrorMessage('Invalid email or password.');
+        } else {
+          setErrorMessage(rawMsg || 'Unable to sign in right now. Please try again.');
         }
       })
       .finally(() => {

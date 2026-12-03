@@ -9,10 +9,19 @@ import { api } from '../../services/api';
 import { subscribeSocketEvents, ORDER_SYNC_EVENTS } from '../../services/socket';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 
-export default function AdminAnalyticsPage({ setActiveTab }) {
+export default function AdminAnalyticsPage({ setActiveTab, selectedBranch = 'All Branches' }) {
   const { brandName } = useRestaurantBranding();
   const [timeRange, setTimeRange] = useState('This Month');
   const [branchFilter, setBranchFilter] = useState('All');
+
+  useEffect(() => {
+    if (!selectedBranch || selectedBranch === 'All Branches') {
+      setBranchFilter('All');
+    } else {
+      const clean = selectedBranch.replace(/\(main branch\)/gi, '').replace(/\bbranch\b/gi, '').trim();
+      setBranchFilter(clean || 'All');
+    }
+  }, [selectedBranch]);
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [trendGranularity, setTrendGranularity] = useState('Monthly'); // 'Daily', 'Weekly', 'Monthly'

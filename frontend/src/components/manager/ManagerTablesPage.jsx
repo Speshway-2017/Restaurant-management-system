@@ -164,7 +164,7 @@ export default function ManagerTablesPage() {
 
             const activeOrder = combinedOrders.find(o => {
               if (!o) return false;
-              const isClosed = o.status === 'Completed' || o.status === 'Cancelled' || o.status === 'Paid' || o.payment === 'Completed' || o.payment === 'Paid';
+              const isClosed = o.status === 'Completed' || o.status === 'Cancelled' || o.status === 'Paid' || o.status === 'Expired' || o.payment === 'Completed' || o.payment === 'Paid';
               if (isClosed) return false;
 
               // 1. Match by table currentOrder ID
@@ -1144,6 +1144,25 @@ export default function ManagerTablesPage() {
                     <span className="ticket-guest-name">{tbl.customer && tbl.customer !== '-' ? tbl.customer : (tbl.guest && tbl.guest !== '-' ? tbl.guest : 'Guest Diner')}</span>
                     <span className="ticket-price-tag">{tbl.amount && tbl.amount !== '-' ? tbl.amount : '₹0'}</span>
                   </div>
+                  {tbl.activeOrder && (() => {
+                    const ord = tbl.activeOrder;
+                    const isPaid = ord.paymentStatus === 'Paid' || ord.payment === 'Paid' || ord.status === 'Completed' || ord.status === 'Paid';
+                    const isAwaiting = ord.status === 'Bill Generated' || ord.paymentStatus === 'Awaiting Payment' || ord.payment === 'Awaiting Payment';
+                    return (
+                      <div style={{
+                        marginTop: '0.35rem',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        padding: '0.15rem 0.45rem',
+                        borderRadius: '6px',
+                        display: 'inline-block',
+                        backgroundColor: isPaid ? 'rgba(220,252,231,0.95)' : (isAwaiting ? 'rgba(254,243,199,0.95)' : 'rgba(255,237,213,0.95)'),
+                        color: isPaid ? '#166534' : (isAwaiting ? '#B45309' : '#C2410C')
+                      }}>
+                        {isPaid ? '✓ Payment: Paid' : isAwaiting ? '⏳ Awaiting Payment' : '💳 Payment: Pending'}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 

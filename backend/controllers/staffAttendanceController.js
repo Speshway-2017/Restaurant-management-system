@@ -204,6 +204,61 @@ exports.checkOut = async (req, res) => {
     const now = new Date();
     const { dateStr, formattedTime } = getIstDetails(now);
 
+    // Block Chef and Waiter from going to Rest mode if an order is currently running
+    if (role === 'waiter' || role === 'chef') {
+      const Order = require('../models/Order');
+      let runningOrder = null;
+
+      if (role === 'chef') {
+        runningOrder = await Order.findOne({
+          $or: [
+            { status: { $in: ['Placed', 'Pending', 'Accepted', 'Preparing'] } },
+            {
+              chefId: String(staffId),
+              status: { $nin: ['Completed', 'Cancelled', 'Expired', 'Paid', 'Served'] }
+            }
+          ]
+        }).select('orderId table status').lean();
+      } else if (role === 'waiter') {
+        const Table = require('../models/Table');
+        const assignedTables = await Table.find({
+          assignedWaiterId: String(staffId)
+        }).select('number name').lean();
+        const assignedVariants = new Set();
+        for (const t of assignedTables) {
+          [t.number, t.name].filter(Boolean).forEach((val) => {
+            const raw = String(val).trim();
+            assignedVariants.add(raw);
+            const digits = raw.replace(/[^0-9]/g, '');
+            if (digits) {
+              const n = String(parseInt(digits, 10));
+              const pad = n.padStart(2, '0');
+              assignedVariants.add(n);
+              assignedVariants.add(pad);
+              assignedVariants.add(`T-${pad}`);
+              assignedVariants.add(`Table ${pad}`);
+              assignedVariants.add(`Table ${n}`);
+            }
+          });
+        }
+        const waiterOr = [{ waiterId: String(staffId) }];
+        if (assignedVariants.size > 0) {
+          waiterOr.push({ table: { $in: [...assignedVariants] } });
+        }
+        runningOrder = await Order.findOne({
+          status: { $nin: ['Completed', 'Cancelled', 'Expired', 'Paid'] },
+          $or: waiterOr
+        }).select('orderId table status').lean();
+      }
+
+      if (runningOrder) {
+        return res.status(400).json({
+          success: false,
+          message: `Order ${runningOrder.orderId || ''} is currently running (${runningOrder.status}). Complete the running order before taking rest.`
+        });
+      }
+    }
+
     // 1. Find active open session
     let session = await StaffAttendance.findOne({
       staffId,
