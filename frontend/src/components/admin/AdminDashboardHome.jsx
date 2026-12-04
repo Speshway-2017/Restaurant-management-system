@@ -7,35 +7,46 @@ import {
   Boxes, Flame, UtensilsCrossed
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS, STAFF_SYNC_EVENTS } from '../../services/socket';
+import { matchesBranch } from '../../utils/branchFilter';
+import LiveFloorOverview from '../shared/LiveFloorOverview';
 
-export default function AdminDashboardHome({ setActiveTab }) {
+export default function AdminDashboardHome({ setActiveTab, selectedBranch = 'All Branches' }) {
   const [chartTimeRange, setChartTimeRange] = useState('30 Days');
-  const [orders, setOrders] = useState([]);
-  const [staff, setStaff] = useState([]);
+  const [rawOrders, setRawOrders] = useState([]);
+  const [rawStaff, setRawStaff] = useState([]);
+  const [rawTables, setRawTables] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const [inventoryAlerts, setInventoryAlerts] = useState([]);
+  const [rawInventoryAlerts, setRawInventoryAlerts] = useState([]);
+
+  const orders = rawOrders.filter(o => matchesBranch(o.branch, selectedBranch));
+  const staff = rawStaff.filter(s => matchesBranch(s.branch, selectedBranch));
+  const tables = rawTables.filter(t => matchesBranch(t.branch, selectedBranch));
+  const inventoryAlerts = rawInventoryAlerts.filter(i => matchesBranch(i.branch, selectedBranch));
 
   const fetchDashboardData = async () => {
     try {
       setLoading(true);
-      const [fetchedOrders, fetchedStaff, fetchedInv] = await Promise.all([
+      const [fetchedOrders, fetchedStaff, fetchedInv, fetchedTables] = await Promise.all([
         api.getOrders().catch(() => []),
         api.getStaff().catch(() => []),
-        api.getInventory().catch(() => [])
+        api.getInventory().catch(() => []),
+        api.getTables().catch(() => [])
       ]);
-      setOrders(fetchedOrders || []);
-      setStaff(fetchedStaff || []);
+      setRawOrders(fetchedOrders || []);
+      setRawStaff(fetchedStaff || []);
+      setRawTables(Array.isArray(fetchedTables) ? fetchedTables : []);
 
       if (Array.isArray(fetchedInv) && fetchedInv.length > 0) {
-        setInventoryAlerts(fetchedInv.filter(i => Number(i.stockQty || i.quantity || 0) <= Number(i.minLevel || i.minThreshold || 5)));
+        setRawInventoryAlerts(fetchedInv.filter(i => Number(i.stockQty || i.quantity || 0) <= Number(i.minLevel || i.minThreshold || 5)));
       } else {
         try {
           const saved = localStorage.getItem('flavora_inventory_items');
           if (saved) {
             const parsed = JSON.parse(saved);
             if (Array.isArray(parsed)) {
-              setInventoryAlerts(parsed.filter(i => Number(i.stockQty) <= Number(i.minLevel)));
+              setRawInventoryAlerts(parsed.filter(i => Number(i.stockQty) <= Number(i.minLevel)));
             }
           }
         } catch (e) {}
@@ -49,6 +60,10 @@ export default function AdminDashboardHome({ setActiveTab }) {
 
   useEffect(() => {
     fetchDashboardData();
+    return subscribeSocketEvents(
+      [...ORDER_SYNC_EVENTS, ...TABLE_SYNC_EVENTS, ...STAFF_SYNC_EVENTS, 'payment_updated', 'payment_created', 'inventory_updated'],
+      fetchDashboardData
+    );
   }, []);
 
   // Calculate Dynamic Revenue & Order Totals from DB
@@ -509,6 +524,16 @@ export default function AdminDashboardHome({ setActiveTab }) {
           </div>
         </div>
 
+        {/* Live Dining Floor Layout Overview (Clickable Tables) */}
+        <div className="admin-card" style={{ padding: '1.25rem 1.5rem' }}>
+          <LiveFloorOverview
+            tables={tables}
+            orders={orders}
+            subtitle={`Real-time table statuses for ${selectedBranch}.`}
+            onManageTables={() => setActiveTab('tables')}
+          />
+        </div>
+
         {/* Low Stock Inventory Alerts (6 cols) */}
         <div className="admin-card col-span-6" style={{ padding: '1.5rem' }}>
           <div className="admin-card-header mb-3" style={{ justifyContent: 'space-between' }}>
@@ -573,6 +598,16 @@ export default function AdminDashboardHome({ setActiveTab }) {
               ))
             )}
           </div>
+        </div>
+
+        {/* Live Dining Floor Layout Overview (Clickable Tables) */}
+        <div className="admin-card" style={{ padding: '1.25rem 1.5rem' }}>
+          <LiveFloorOverview
+            tables={tables}
+            orders={orders}
+            subtitle={`Real-time table statuses for ${selectedBranch}.`}
+            onManageTables={() => setActiveTab('tables')}
+          />
         </div>
 
       </div>

@@ -58,7 +58,7 @@ const createReservation = async (req, res) => {
       guests: Number(req.body.guests) || 2,
       date: req.body.date || new Date().toISOString().split('T')[0],
       timeSlot: req.body.timeSlot || '07:30 PM',
-      tableNo: req.body.tableNo || 'Unassigned',
+      tableNo: (req.body.tableNo && req.body.tableNo !== 'Unassigned') ? req.body.tableNo : null,
       section: req.body.section || 'Main Dining',
       specialOccasion: req.body.specialOccasion || 'None',
       notes: req.body.notes || '',
@@ -100,6 +100,12 @@ const createReservation = async (req, res) => {
 
     res.status(201).json({ success: true, data: booking });
   } catch (error) {
+    if (error && error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: 'This table is already reserved for the selected date and time slot.'
+      });
+    }
     res.status(400).json({ success: false, message: error.message });
   }
 };

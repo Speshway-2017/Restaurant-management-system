@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { groupTablesForFloorPlan } from '../../utils/floorPlanUtils';
-import { onSocketEvent } from '../../services/socket';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS } from '../../services/socket';
 
 export default function ReceptionistFloorPlanPage() {
   const [tables, setTables] = useState([]);
@@ -36,7 +36,7 @@ export default function ReceptionistFloorPlanPage() {
     fetchFloorPlan();
     const interval = setInterval(fetchFloorPlan, 3000);
 
-    const unsub = onSocketEvent('reservation_created', () => {
+    const unsub = subscribeSocketEvents([...TABLE_SYNC_EVENTS, ...ORDER_SYNC_EVENTS, 'waitlist_updated'], () => {
       fetchFloorPlan();
     });
 
@@ -62,6 +62,21 @@ export default function ReceptionistFloorPlanPage() {
       return matchesSection && matchesStatus;
     });
   }, [tables, selectedSection, selectedStatus]);
+
+  const handleConfirmTablePayment = async (orderObj, paymentMethod = 'Cash') => {
+    if (!orderObj) return;
+    const ordId = orderObj._id || orderObj.id || orderObj.orderId;
+    if (!ordId) return;
+    if (!window.confirm(`Confirm ${paymentMethod} payment received for ${orderObj.orderId || ordId}?`)) return;
+    try {
+      await api.confirmWaiterPayment(ordId, { paymentMethod });
+      showToast(`✅ Payment received (${paymentMethod})! Table marked as Available.`);
+      setSelectedTable(null);
+      fetchFloorPlan();
+    } catch (err) {
+      alert(`Payment update failed: ${err.message}`);
+    }
+  };
 
   const handleTransferSubmit = async (e) => {
     e.preventDefault();
@@ -441,11 +456,50 @@ export default function ReceptionistFloorPlanPage() {
                 </div>
               )}
 
+              {selectedTable.activeOrder && (
+                <div style={{ backgroundColor: '#ECFDF5', borderRadius: '14px', padding: '0.9rem 1rem', border: '1px solid #A7F3D0' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.5rem' }}>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', fontWeight: 800, color: '#065F46', textTransform: 'uppercase' }}>
+                        Active Order &amp; Payment Status
+                      </div>
+                      <div style={{ fontSize: '0.92rem', fontWeight: 800, color: '#0F2A1D', marginTop: '0.15rem' }}>
+                        {selectedTable.activeOrder.orderId || 'Order'} • {selectedTable.activeOrder.status}
+                      </div>
+                      <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#047857', marginTop: '0.1rem' }}>
+                        Payment: {selectedTable.activeOrder.paymentStatus || selectedTable.activeOrder.payment || 'Pending'}
+                      </div>
+                    </div>
+                    <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#065F46' }}>
+                      ₹{Number(selectedTable.activeOrder.total || selectedTable.activeOrder.totalAmount || 0).toLocaleString('en-IN')}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {/* Contextual Touch Actions */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem', marginTop: '0.5rem' }}>
                 <span style={{ fontSize: '0.78rem', fontWeight: 800, color: '#0F2A1D' }}>Available Table Actions</span>
 
                 <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+                  {selectedTable.activeOrder && (
+                    <>
+                      <button
+                        onClick={() => handleConfirmTablePayment(selectedTable.activeOrder, 'Cash')}
+                        style={{ padding: '0.75rem', borderRadius: '12px', border: 'none', backgroundColor: '#10B981', color: '#FFFFFF', fontWeight: 800, fontSize: '0.84rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                      >
+                        <CheckCircle2 size={16} />
+                        <span>Payment Received (Cash)</span>
+                      </button>
+                      <button
+                        onClick={() => handleConfirmTablePayment(selectedTable.activeOrder, 'UPI')}
+                        style={{ padding: '0.75rem', borderRadius: '12px', border: 'none', backgroundColor: '#2563EB', color: '#FFFFFF', fontWeight: 800, fontSize: '0.84rem', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.5rem' }}
+                      >
+                        <CheckCircle2 size={16} />
+                        <span>Payment Received (UPI)</span>
+                      </button>
+                    </>
+                  )}
                   {/* Transfer Button */}
                   {selectedTable.status === 'Occupied' && !selectedTable.isMergedGroup && (
                     <button

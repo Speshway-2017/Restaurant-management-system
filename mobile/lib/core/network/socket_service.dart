@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:socket_io_client/socket_io_client.dart' as socket_io;
 import '../constants/api_constants.dart';
+import '../storage/storage_service.dart';
 import '../../models/user_model.dart';
 
 class SocketService {
@@ -11,18 +12,25 @@ class SocketService {
   static Function(Map<String, dynamic>)? _onOrderUpdatedCallback;
   static Function(Map<String, dynamic>)? _onChefReadyCallback;
   static Function(Map<String, dynamic>)? _onTableUpdatedCallback;
+  static Function(Map<String, dynamic>)? _onAssistanceUpdatedCallback;
 
   static socket_io.Socket? get socket => _socket;
   static bool get isConnected => _socket?.connected ?? false;
 
-  static void initSocket({
+  static Future<void> initSocket({
     UserModel? user,
     bool isCheckedIn = true,
     Function(Map<String, dynamic>)? onOrderCreated,
     Function(Map<String, dynamic>)? onOrderUpdated,
     Function(Map<String, dynamic>)? onChefReady,
     Function(Map<String, dynamic>)? onTableUpdated,
-  }) {
+    Function(Map<String, dynamic>)? onAssistanceUpdated,
+  }) async {
+    final token = await StorageService.getToken();
+    if (token == null || token.isEmpty) {
+      return;
+    }
+
     if (user != null) _currentUser = user;
     _isCheckedIn = isCheckedIn;
 
@@ -30,6 +38,7 @@ class SocketService {
     if (onOrderUpdated != null) _onOrderUpdatedCallback = onOrderUpdated;
     if (onChefReady != null) _onChefReadyCallback = onChefReady;
     if (onTableUpdated != null) _onTableUpdatedCallback = onTableUpdated;
+    if (onAssistanceUpdated != null) _onAssistanceUpdatedCallback = onAssistanceUpdated;
 
     final targetUrl = ApiConstants.socketUrl;
     if (kDebugMode) {
@@ -53,6 +62,7 @@ class SocketService {
     _socket = socket_io.io(targetUrl, socket_io.OptionBuilder()
       .setPath('/socket.io')
       .setTransports(transports)
+      .setAuth({'token': token})
       .enableAutoConnect()
       .enableReconnection()
       .setReconnectionAttempts(15)
@@ -135,11 +145,37 @@ class SocketService {
       _handleOrderUpdatedEvent(data);
     });
 
-    // 4. Table Updated Events
+    // 4. Table & Waiter Assignment Updated Events
     _socket!.on('table_updated', (data) {
       if (kDebugMode) print('[Socket Event] table_updated: $data');
       if (data is Map) {
         _onTableUpdatedCallback?.call(Map<String, dynamic>.from(data));
+      }
+    });
+    _socket!.on('table_status_updated', (data) {
+      if (kDebugMode) print('[Socket Event] table_status_updated: $data');
+      if (data is Map) {
+        _onTableUpdatedCallback?.call(Map<String, dynamic>.from(data));
+      }
+    });
+    _socket!.on('waiter_assignment_updated', (data) {
+      if (kDebugMode) print('[Socket Event] waiter_assignment_updated: $data');
+      if (data is Map) {
+        _onTableUpdatedCallback?.call(Map<String, dynamic>.from(data));
+      }
+    });
+
+    // 5. Assistance & Waiter Alert Events
+    _socket!.on('assistance_updated', (data) {
+      if (kDebugMode) print('[Socket Event] assistance_updated: $data');
+      if (data is Map) {
+        _onAssistanceUpdatedCallback?.call(Map<String, dynamic>.from(data));
+      }
+    });
+    _socket!.on('waiter_notification', (data) {
+      if (kDebugMode) print('[Socket Event] waiter_notification: $data');
+      if (data is Map) {
+        _onAssistanceUpdatedCallback?.call(Map<String, dynamic>.from(data));
       }
     });
   }

@@ -3,7 +3,7 @@ import {
   X, Receipt, Check, CreditCard, QrCode, Wallet, Coins, Percent, Download,
   Share2, Sparkles, AlertCircle, Printer, Tag, ShieldCheck, ChevronRight, Lock, Gift, Users, Utensils
 } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, getQrImageUrl } from '../../services/api';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 import { onSocketEvent } from '../../services/socket';
 import { clearTableSessionStorage } from '../../utils/orderUtils';
@@ -246,116 +246,77 @@ export default function CustomerBillModal({
     try {
       const activeTableStr = tableNum || currentOrder?.table || activeOrder?.table || 'T-01';
       const targetOrderId = currentOrder?._id || currentOrder?.orderId || currentOrder?.id || activeOrder?._id || activeOrder?.orderId || activeOrder?.id || activeTableStr;
+      const sessToken = currentOrder?.sessionToken || activeOrder?.sessionToken || sessionStorage.getItem(`flavora_session_token_${activeTableStr}`) || '';
 
-      const payData = {
-        status: 'Paid',
-        payment: 'Paid',
-        paymentStatus: 'Paid',
-        isBillGenerated: true,
-        billGenerated: true,
-        paymentMethod: paymentMethod || 'UPI',
-        originalTotal: foodTotal,
-        originalAmount: foodTotal,
-        subtotal: foodTotal,
-        gstRate: `${totalGstRate}%`,
-        cgstRate: cgstRate,
-        sgstRate: sgstRate,
-        cgstAmount: cgstAmount,
-        sgstAmount: sgstAmount,
-        gstAmount: gstAmount,
-        grandTotal: grandTotal,
-        finalAmount: grandTotal,
-        total: grandTotal,
-        tip: tipAmount,
-        tipAmount: tipAmount,
-        customerPaidAmount: grandTotal,
-        table: activeTableStr,
-        transactionId: `TXN-${Date.now().toString().slice(-8)}`,
-        paidAt: new Date().toISOString()
-      };
+      // 1. Create server-side payment order using server-computed total
+      const pgRes = await api.createPaymentOrder(targetOrderId, sessToken);
+      const pgOrder = pgRes?.data || pgRes || {};
 
-      // Freeze receipt details snapshot before backend state update
-      const receiptSnapshot = {
-        items: items.map(it => ({
-          name: typeof it.name === 'object' ? (it.name?.name || String(it.name || 'Dish Item')) : String(it.name || 'Dish Item'),
-          quantity: Number(it.quantity || 1),
-          price: Number(it.price || 0)
-        })),
-        foodTotal: foodTotal,
-        gstAmount: gstAmount,
-        gstPctLabel: gstPctLabel,
-        couponDiscount: couponDiscount,
-        couponCode: appliedCoupon?.code || '',
-        tipAmount: tipAmount,
-        netAmount: netAmount,
-        grandTotal: grandTotal,
-        tableNum: activeTableStr,
-        orderId: targetOrderId,
-        transactionId: payData.transactionId,
-        paidAt: payData.paidAt
-      };
-      setPaidReceiptDetails(receiptSnapshot);
-
-      // 1. Update backend MongoDB database
-      await api.updateOrderStatus(targetOrderId, 'Paid', payData);
-
-      // 2. Sync local manager storage if stored in localStorage
-      try {
-        let localOrders = [];
-        const raw = localStorage.getItem('flavora_manager_orders');
-        if (raw) localOrders = JSON.parse(raw);
-
-        const cleanTargetId = String(targetOrderId).replace(/^#/i, '').trim();
-        const cleanTableStr = String(activeTableStr).replace(/[^0-9]/g, '');
-
-        const updatedLocal = localOrders.map(lo => {
-          const loId = String(lo.orderId || lo._id || lo.id || lo.table || '').replace(/^#/i, '').trim();
-          const loTableDigits = String(lo.table || lo.tableNumber || '').replace(/[^0-9]/g, '');
-          const isTableMatch = cleanTableStr && loTableDigits && String(parseInt(cleanTableStr, 10)) === String(parseInt(loTableDigits, 10));
-
-          if (loId === cleanTargetId || lo.table === activeTableStr || isTableMatch) {
-            return {
-              ...lo,
-              payment: 'Paid',
-              paymentStatus: 'Paid',
-              paymentMethod: payData.paymentMethod,
-              discountAmount: totalDiscount,
-              tip: tipAmount,
-              customerPaidAmount: grandTotal,
-              finalAmount: grandTotal,
-              transactionId: payData.transactionId,
-              paidAt: payData.paidAt
-            };
+      if (typeof window !== 'undefined' && typeof window.Razorpay === 'function' && pgOrder.gatewayOrderId) {
+        const rzp = new window.Razorpay({
+          key: import.meta.env.VITE_RAZORPAY_KEY_ID || '',
+          amount: pgOrder.amount,
+          currency: pgOrder.currency || 'INR',
+          name: brandName || 'Flavora Kitchen',
+          description: `Order #${pgOrder.orderId || targetOrderId}`,
+          order_id: pgOrder.gatewayOrderId,
+          handler: async (response) => {
+            try {
+              const verifyRes = await api.verifyPayment(
+                targetOrderId,
+                {
+                  gatewayOrderId: response.razorpay_order_id || pgOrder.gatewayOrderId,
+                  gatewayPaymentId: response.razorpay_payment_id,
+                  signature: response.razorpay_signature,
+                  amount: pgOrder.amount
+                },
+                sessToken
+              );
+              const verifiedOrder = verifyRes?.data || verifyRes;
+              setPaidReceiptDetails({
+                items: items.map(it => ({
+                  name: typeof it.name === 'object' ? (it.name?.name || String(it.name || 'Dish Item')) : String(it.name || 'Dish Item'),
+                  quantity: Number(it.quantity || 1),
+                  price: Number(it.price || 0)
+                })),
+                foodTotal,
+                gstAmount,
+                gstPctLabel,
+                couponDiscount,
+                couponCode: appliedCoupon?.code || '',
+                tipAmount,
+                netAmount,
+                grandTotal,
+                tableNum: activeTableStr,
+                orderId: targetOrderId,
+                transactionId: verifiedOrder?.gatewayPaymentId || response.razorpay_payment_id,
+                paidAt: verifiedOrder?.paidAt || new Date().toISOString()
+              });
+              setShowInvoice(true);
+              if (onPaymentSuccess) onPaymentSuccess(verifiedOrder);
+            } catch (verifyErr) {
+              alert(verifyErr.message || 'Payment verification failed. Order remains Pending.');
+            } finally {
+              setIsProcessingPayment(false);
+            }
+          },
+          modal: {
+            ondismiss: () => {
+              // Dismissed payments remain Pending
+              setIsProcessingPayment(false);
+            }
           }
-          return lo;
         });
+        rzp.open();
+        return;
+      }
 
-        localStorage.setItem('flavora_manager_orders', JSON.stringify(updatedLocal));
-      } catch (e) { }
-
-      // 3. Clear customer dining session storage & emit real-time synchronization events
-      try {
-        clearTableSessionStorage(activeTableStr);
-        if (tableNum) clearTableSessionStorage(tableNum);
-        window.dispatchEvent(new Event('flavora_orders_updated'));
-        window.dispatchEvent(new Event('flavora_tables_updated'));
-        window.dispatchEvent(new CustomEvent('flavora_payment_completed', { detail: { orderId: targetOrderId, table: activeTableStr } }));
-        localStorage.setItem('flavora_orders_sync', Date.now().toString());
-      } catch (e) { }
-
+      // If Razorpay Web Checkout is not loaded, request waiter settlement (never mark Paid client-side)
+      await handleRequestBillFromWaiter();
       setIsProcessingPayment(false);
-      setShowInvoice(true);
-      if (onPaymentSuccess) onPaymentSuccess();
     } catch (err) {
-      console.warn("Payment submission error:", err);
-      try {
-        window.dispatchEvent(new Event('flavora_orders_updated'));
-        window.dispatchEvent(new Event('flavora_tables_updated'));
-        localStorage.setItem('flavora_orders_sync', Date.now().toString());
-      } catch (e) { }
       setIsProcessingPayment(false);
-      setShowInvoice(true);
-      if (onPaymentSuccess) onPaymentSuccess();
+      alert(err.message || 'Payment failed or cancelled. Order remains Pending.');
     }
   };
 
@@ -1046,7 +1007,7 @@ export default function CustomerBillModal({
                         boxSizing: 'border-box'
                       }}>
                         <img
-                          src={branding?.paymentQr || branding?.upiQr || `https://api.qrserver.com/v1/create-qr-code/?size=250x250&margin=8&data=${encodeURIComponent('upi://pay?pa=' + (branding?.upiId || 'flavorakitchen@upi') + '&pn=' + (branding?.brandName || 'Flavora Kitchen') + '&am=' + grandTotal + '&tn=Order_' + (activeOrder?.orderId || activeOrder?._id || '') + '&cu=INR')}`}
+                          src={branding?.paymentQr || branding?.upiQr || getQrImageUrl('upi://pay?pa=' + (branding?.upiId || 'flavorakitchen@upi') + '&pn=' + (branding?.brandName || 'Flavora Kitchen') + '&am=' + grandTotal + '&tn=Order_' + (activeOrder?.orderId || activeOrder?._id || '') + '&cu=INR', 250)}
                           alt="Restaurant Custom UPI Payment QR Code"
                           style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '8px', display: 'block' }}
                         />

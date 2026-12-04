@@ -204,6 +204,61 @@ exports.checkOut = async (req, res) => {
     const now = new Date();
     const { dateStr, formattedTime } = getIstDetails(now);
 
+    // Block Chef and Waiter from going to Rest mode if an order is currently running
+    if (role === 'waiter' || role === 'chef') {
+      const Order = require('../models/Order');
+      let runningOrder = null;
+
+      if (role === 'chef') {
+        runningOrder = await Order.findOne({
+          $or: [
+            { status: { $in: ['Placed', 'Pending', 'Accepted', 'Preparing'] } },
+            {
+              chefId: String(staffId),
+              status: { $nin: ['Completed', 'Cancelled', 'Expired', 'Paid', 'Served'] }
+            }
+          ]
+        }).select('orderId table status').lean();
+      } else if (role === 'waiter') {
+        const Table = require('../models/Table');
+        const assignedTables = await Table.find({
+          assignedWaiterId: String(staffId)
+        }).select('number name').lean();
+        const assignedVariants = new Set();
+        for (const t of assignedTables) {
+          [t.number, t.name].filter(Boolean).forEach((val) => {
+            const raw = String(val).trim();
+            assignedVariants.add(raw);
+            const digits = raw.replace(/[^0-9]/g, '');
+            if (digits) {
+              const n = String(parseInt(digits, 10));
+              const pad = n.padStart(2, '0');
+              assignedVariants.add(n);
+              assignedVariants.add(pad);
+              assignedVariants.add(`T-${pad}`);
+              assignedVariants.add(`Table ${pad}`);
+              assignedVariants.add(`Table ${n}`);
+            }
+          });
+        }
+        const waiterOr = [{ waiterId: String(staffId) }];
+        if (assignedVariants.size > 0) {
+          waiterOr.push({ table: { $in: [...assignedVariants] } });
+        }
+        runningOrder = await Order.findOne({
+          status: { $nin: ['Completed', 'Cancelled', 'Expired', 'Paid'] },
+          $or: waiterOr
+        }).select('orderId table status').lean();
+      }
+
+      if (runningOrder) {
+        return res.status(400).json({
+          success: false,
+          message: `Order ${runningOrder.orderId || ''} is currently running (${runningOrder.status}). Complete the running order before taking rest.`
+        });
+      }
+    }
+
     // 1. Find active open session
     let session = await StaffAttendance.findOne({
       staffId,
@@ -234,11 +289,12 @@ exports.checkOut = async (req, res) => {
 
     console.log(`[Attendance] Attendance record updated: ID=${session._id}, Staff=${staffName}, Status=offline, Duration=${durationFormatted}`);
 
-    // 3. Update User document fields
+    // 3. Update User document fields with today's cumulative logged time
+    const todaySummary = await computeTodayLoggedSummary(staffId, now);
     try {
       await User.findByIdAndUpdate(staffId, {
         attendanceStatus: 'Offline',
-        hoursLogged: durationFormatted
+        hoursLogged: todaySummary.todayLoggedFormatted
       });
     } catch (e) { }
 
@@ -752,6 +808,42 @@ exports.getAttendanceHistory = async (req, res) => {
 // @desc    Get My Active Check-In Status
 // @route   GET /api/staff-attendance/my-status
 // @access  Private (Staff)
+async function computeTodayLoggedSummary(staffId, now = new Date()) {
+  const { dateStr } = getIstDetails(now);
+  const todaySessions = await StaffAttendance.find({
+    staffId,
+    date: dateStr
+  }).lean();
+
+  let completedMinutesToday = 0;
+  let activeSession = null;
+  const nowMs = now.getTime();
+  for (const s of todaySessions) {
+    if (s.logoutAt) {
+      completedMinutesToday += Number(s.durationMinutes || 0);
+    } else if (s.status === 'available' && s.loginAt) {
+      activeSession = s;
+    }
+  }
+
+  const activeElapsedMins = activeSession?.loginAt
+    ? Math.max(0, Math.floor((nowMs - new Date(activeSession.loginAt).getTime()) / 60000))
+    : 0;
+  const todayLoggedMinutes = completedMinutesToday + activeElapsedMins;
+  const hrs = Math.floor(todayLoggedMinutes / 60);
+  const mins = todayLoggedMinutes % 60;
+  const todayLoggedFormatted = `${hrs}h ${String(mins).padStart(2, '0')}m`;
+
+  return {
+    completedMinutesToday,
+    activeElapsedMins,
+    todayLoggedMinutes,
+    todayLoggedFormatted
+  };
+}
+
+exports.computeTodayLoggedSummary = computeTodayLoggedSummary;
+
 exports.getMyStatus = async (req, res) => {
   try {
     const user = req.user;
@@ -769,12 +861,27 @@ exports.getMyStatus = async (req, res) => {
       staffId: user._id
     }).sort({ createdAt: -1 }).lean();
 
+    const {
+      completedMinutesToday,
+      todayLoggedMinutes,
+      todayLoggedFormatted
+    } = await computeTodayLoggedSummary(user._id);
+
+    // Persist real-time logged hours in User collection
+    if (user.hoursLogged !== todayLoggedFormatted) {
+      await User.findByIdAndUpdate(user._id, { hoursLogged: todayLoggedFormatted }).catch(() => {});
+    }
+
     return res.status(200).json({
       success: true,
       status: activeSession ? 'available' : 'offline',
       dutyStatus: activeSession ? 'LOGGED_IN' : 'LOGGED_OUT',
       activeSession: activeSession || null,
-      lastSession: latestSession || null
+      lastSession: latestSession || null,
+      completedMinutesToday,
+      todayLoggedMinutes,
+      todayLoggedFormatted,
+      activeLoginAt: activeSession?.loginAt || null
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Server error checking status', error: error.message });

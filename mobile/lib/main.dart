@@ -8,20 +8,21 @@ import 'providers/auth_provider.dart';
 import 'providers/tables_provider.dart';
 import 'providers/orders_provider.dart';
 import 'screens/splash/splash_screen.dart';
-import 'screens/auth/login_screen.dart';
 import 'screens/main/main_navigation_screen.dart';
-
 import 'screens/onboarding/onboarding_screen.dart';
-import 'services/onboarding_service.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  runApp(const FlavoraWaiterApp());
+  _initFirebaseAsync();
+}
+
+Future<void> _initFirebaseAsync() async {
   try {
     await Firebase.initializeApp(
       options: DefaultFirebaseOptions.currentPlatform,
     );
 
-    // ðŸ”” Request Firebase Push Notification Permissions
     final messaging = FirebaseMessaging.instance;
     final settings = await messaging.requestPermission(
       alert: true,
@@ -33,7 +34,6 @@ void main() async {
   } catch (e) {
     debugPrint('Firebase initialization notice: $e');
   }
-  runApp(const FlavoraWaiterApp());
 }
 
 class FlavoraWaiterApp extends StatefulWidget {
@@ -76,18 +76,9 @@ class _FlavoraWaiterAppState extends State<FlavoraWaiterApp> {
   }
 
   Widget _buildHome(AuthProvider auth) {
-    if (!_splashCompleted) {
+    if (!_splashCompleted || auth.status == AuthStatus.uninitialized) {
       return SplashScreen(
         onComplete: _handleSplashCompleted,
-      );
-    }
-
-    if (auth.status == AuthStatus.uninitialized) {
-      return const Scaffold(
-        backgroundColor: Color(0xFF0F3526),
-        body: Center(
-          child: CircularProgressIndicator(color: Color(0xFFFF8A00)),
-        ),
       );
     }
 
@@ -95,25 +86,6 @@ class _FlavoraWaiterAppState extends State<FlavoraWaiterApp> {
       return const MainNavigationScreen();
     }
 
-    return FutureBuilder<bool>(
-      future: OnboardingService.isOnboardingCompleted(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData) {
-          return const Scaffold(
-            backgroundColor: Color(0xFFFDF8EE),
-            body: Center(
-              child: CircularProgressIndicator(color: Color(0xFF0F4D3A)),
-            ),
-          );
-        }
-
-        final completed = snapshot.data ?? false;
-        if (!completed) {
-          return const OnboardingScreen();
-        }
-
-        return const LoginScreen();
-      },
-    );
+    return const OnboardingScreen();
   }
 }

@@ -262,7 +262,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen> {
         ),
         child: Column(
           children: [
-            // â”€â”€ Card body â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── Card body ──────────────────────────────────────────────
             Padding(
               padding: const EdgeInsets.all(18),
               child: Column(
@@ -337,7 +337,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  // Table â†’ Kitchen route
+                  // Table → Kitchen route
                   Row(
                     children: [
                       Container(
@@ -399,7 +399,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen> {
                         ),
                       ),
                       Text(
-                        'â‚¹${order.totalAmount.toStringAsFixed(0)}',
+                        '₹${order.totalAmount.toStringAsFixed(0)}',
                         style: const TextStyle(
                             color: Colors.white,
                             fontSize: 15,
@@ -411,7 +411,7 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen> {
               ),
             ),
 
-            // â”€â”€ Action buttons footer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            // ── Action buttons footer ─────────────────────────────────
             Container(
               decoration: const BoxDecoration(
                 color: Color(0xFF142F1E),
@@ -438,8 +438,8 @@ class _PendingOrdersScreenState extends State<PendingOrdersScreen> {
                           const SizedBox(width: 10),
                           Text(
                             _isAccepting && !isLoading
-                                ? 'Accepted â€” opening ordersâ€¦'
-                                : 'Processingâ€¦',
+                                ? 'Accepted — opening orders…'
+                                : 'Processing…',
                             style: const TextStyle(
                               color: Color(0xFF10B981),
                               fontSize: 13,

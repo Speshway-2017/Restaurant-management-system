@@ -271,7 +271,7 @@ class _WaiterOrdersScreenState extends State<WaiterOrdersScreen> with SingleTick
           ],
         ),
         content: Text(
-          'Payment of â‚¹$amountStr has been received.\n\nAre you sure you want to mark this order as completed?',
+          'Payment of ₹$amountStr has been received.\n\nAre you sure you want to mark this order as completed?',
           style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
         ),
         actions: [

@@ -1,0 +1,20 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Mobile Debug (Auto Server)",
+      "cwd": "mobile",
+      "request": "launch",
+      "type": "dart"
+    },
+    {
+      "name": "Mobile Debug (Live Server)",
+      "cwd": "mobile",
+      "request": "launch",
+      "type": "dart",
+      "args": [
+        "--dart-define=API_BASE_URL=https://restaurant.speshway.site/api"
+      ]
+    }
+  ]
+}

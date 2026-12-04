@@ -4,7 +4,7 @@ const bcrypt = require('bcryptjs');
 const userSchema = new mongoose.Schema({
   name: { type: String, required: true },
   email: { type: String, required: true, unique: true },
-  password: { type: String, required: true },
+  password: { type: String, required: true, select: false },
   role: {
     type: String,
     required: true,
@@ -21,8 +21,14 @@ const userSchema = new mongoose.Schema({
   scheduledShift: { type: String, default: '09:00 AM – 06:00 PM (Morning)' },
   hoursLogged: { type: String, default: '0m' },
   attendanceStatus: { type: String, default: 'Offline' },
-  resetPasswordToken: { type: String, default: null },
-  resetPasswordExpires: { type: Date, default: null },
+  resetPasswordToken: { type: String, default: null, select: false },
+  resetPasswordExpires: { type: Date, default: null, select: false },
+  resetPasswordAttempts: { type: Number, default: 0, select: false },
+  refreshTokenHash: { type: String, default: null, select: false },
+  totpSecretEnc: { type: String, default: null, select: false },
+  totpEnabled: { type: Boolean, default: false },
+  lastTotpStep: { type: Number, default: -1, select: false },
+  tokenVersion: { type: Number, default: 0 },
   avatarUrl: { type: String, default: '' },
   department: { type: String, default: 'Operations & Floor Management' },
   joinedDate: { type: String, default: '' },
@@ -62,31 +68,11 @@ userSchema.pre('save', async function(next) {
 
 // Instance method: Verify candidate password against stored bcrypt hash
 userSchema.methods.matchPassword = async function(candidatePassword) {
-  if (!candidatePassword) return false;
-  if (this.password && (this.password.startsWith('$2a$') || this.password.startsWith('$2b$'))) {
-    const isMatch = await bcrypt.compare(candidatePassword, this.password);
-    if (isMatch) return true;
-
-    // Check seed default password variations for demo convenience
-    const cleanEmail = (this.email || '').toLowerCase().trim();
-    if ((candidatePassword === 'admin123' || candidatePassword === 'admin') && cleanEmail.includes('admin')) {
-      return (await bcrypt.compare('admin123password', this.password)) || (await bcrypt.compare('admin123', this.password)) || (await bcrypt.compare('admin', this.password));
-    }
-    if ((candidatePassword === 'manager123' || candidatePassword === 'manager') && cleanEmail.includes('manager')) {
-      return (await bcrypt.compare('manager123password', this.password)) || (await bcrypt.compare('manager123', this.password)) || (await bcrypt.compare('manager', this.password));
-    }
-    if ((candidatePassword === 'chef123' || candidatePassword === 'chef') && cleanEmail.includes('chef')) {
-      return (await bcrypt.compare('chef123password', this.password)) || (await bcrypt.compare('chef123', this.password)) || (await bcrypt.compare('chef', this.password));
-    }
-    if ((candidatePassword === 'waiter123' || candidatePassword === 'waiter') && cleanEmail.includes('waiter')) {
-      return (await bcrypt.compare('waiter123password', this.password)) || (await bcrypt.compare('waiter123', this.password)) || (await bcrypt.compare('waiter', this.password));
-    }
-    if ((candidatePassword === 'receptionist123' || candidatePassword === 'receptionist') && (cleanEmail.includes('reception') || cleanEmail.includes('host'))) {
-      return (await bcrypt.compare('receptionist123password', this.password)) || (await bcrypt.compare('receptionist123', this.password)) || (await bcrypt.compare('receptionist', this.password));
-    }
-    return false;
+  if (!candidatePassword || !this.password) return false;
+  if (this.password.startsWith('$2a$') || this.password.startsWith('$2b$')) {
+    return await bcrypt.compare(candidatePassword, this.password);
   }
-  return candidatePassword === this.password;
+  return false;
 };
 
 module.exports = mongoose.model('User', userSchema);

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Tv, Clock, Users, Sparkles, Volume2 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents } from '../../services/socket';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 
 export default function ReceptionistQueueDisplayPage() {
@@ -18,8 +19,12 @@ export default function ReceptionistQueueDisplayPage() {
 
   useEffect(() => {
     fetchQueueData();
-    const interval = setInterval(fetchQueueData, 2000);
-    return () => clearInterval(interval);
+    const interval = setInterval(fetchQueueData, 15000);
+    const unsub = subscribeSocketEvents(['waitlist_updated'], fetchQueueData);
+    return () => {
+      clearInterval(interval);
+      unsub();
+    };
   }, []);
 
   useEffect(() => {

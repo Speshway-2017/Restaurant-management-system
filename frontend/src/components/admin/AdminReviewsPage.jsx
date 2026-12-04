@@ -4,6 +4,7 @@ import {
   MessageSquare, ThumbsUp, Sparkles, Filter, Award, TrendingUp, AlertCircle
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents } from '../../services/socket';
 
 export default function AdminReviewsPage() {
   const [reviews, setReviews] = useState([]);
@@ -27,6 +28,7 @@ export default function AdminReviewsPage() {
 
   useEffect(() => {
     fetchReviews();
+    return subscribeSocketEvents(['feedback_updated'], fetchReviews);
   }, []);
 
   const showToast = (text, type = 'success') => {

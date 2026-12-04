@@ -4,6 +4,7 @@ import {
   XCircle, Check, X, Sparkles, Filter, Tv, ArrowRight
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, TABLE_SYNC_EVENTS } from '../../services/socket';
 
 export default function ReceptionistWaitlistPage() {
   const [tokens, setTokens] = useState([]);
@@ -50,8 +51,12 @@ export default function ReceptionistWaitlistPage() {
 
   useEffect(() => {
     fetchWaitlistData();
-    const interval = setInterval(fetchWaitlistData, 3000);
-    return () => clearInterval(interval);
+    const interval = setInterval(fetchWaitlistData, 15000);
+    const unsub = subscribeSocketEvents(['waitlist_updated', ...TABLE_SYNC_EVENTS], fetchWaitlistData);
+    return () => {
+      clearInterval(interval);
+      unsub();
+    };
   }, []);
 
   const handleIssueTokenSubmit = async (e) => {

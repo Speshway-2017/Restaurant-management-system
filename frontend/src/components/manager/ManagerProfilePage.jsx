@@ -87,7 +87,7 @@ export default function ManagerProfilePage() {
     setTimeout(() => setToastMsg(''), 4000);
   };
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
 
@@ -101,23 +101,24 @@ export default function ManagerProfilePage() {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64Url = event.target.result;
-      const updatedProfile = { ...profile, avatarUrl: base64Url };
+    try {
+      const res = await api.uploadImage(file);
+      const uploadedUrl = res?.url;
+      if (!uploadedUrl) return;
+      const updatedProfile = { ...profile, avatarUrl: uploadedUrl };
       setProfile(updatedProfile);
-      localStorage.setItem(profileStorageKey, JSON.stringify(updatedProfile));
+      await api.updateMyProfile({ avatarUrl: uploadedUrl }).catch(() => {});
 
       if (sessionUser) {
-        const updatedSession = { ...sessionUser, avatarUrl: base64Url };
+        const updatedSession = { ...sessionUser, avatarUrl: uploadedUrl };
         sessionStorage.setItem('flavora_user_data', JSON.stringify(updatedSession));
-        localStorage.setItem('flavora_user_data', JSON.stringify(updatedSession));
       }
 
       window.dispatchEvent(new Event('flavora_profile_updated'));
-      showToast('Profile image updated successfully!');
-    };
-    reader.readAsDataURL(file);
+      showToast('Profile image uploaded to Cloudinary!');
+    } catch (err) {
+      showToast(`Upload failed: ${err.message}`);
+    }
   };
 
   const handleRemoveImage = () => {

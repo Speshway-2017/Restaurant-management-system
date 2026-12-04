@@ -94,7 +94,7 @@ class UserModel {
       'checkInTime': checkInTime,
       'checkOutTime': checkOutTime,
       'scheduledShift': scheduledShift,
-      'hoursLogged': calculatedShiftHours,
+      'hoursLogged': hoursLogged,
       'attendanceStatus': attendanceStatus,
       'avatarUrl': avatarUrl,
       'managerId': managerId,
@@ -154,7 +154,7 @@ class UserModel {
   /// Whether the waiter is currently checked in for their shift
   bool get isCheckedIn {
     final statusLower = attendanceStatus.toLowerCase();
-    if (statusLower == 'checked out' || statusLower == 'absent' || statusLower == 'off duty') {
+    if (statusLower == 'checked out' || statusLower == 'offline' || statusLower == 'absent' || statusLower == 'off duty') {
       return false;
     }
     return true;

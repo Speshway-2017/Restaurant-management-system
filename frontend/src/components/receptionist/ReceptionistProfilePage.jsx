@@ -134,26 +134,25 @@ export default function ReceptionistProfilePage() {
     };
   }, [accountKey]);
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
         alert('Please select an image file smaller than 5MB.');
         return;
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const base64Image = event.target.result;
-        const updatedProfile = { ...profile, avatarUrl: base64Image };
+      try {
+        const res = await api.uploadImage(file);
+        const uploadedUrl = res?.url;
+        if (!uploadedUrl) return;
+        const updatedProfile = { ...profile, avatarUrl: uploadedUrl };
         setProfile(updatedProfile);
-        try {
-          localStorage.setItem(avatarStorageKey, base64Image);
-          localStorage.setItem(profileStorageKey, JSON.stringify(updatedProfile));
-          window.dispatchEvent(new Event('flavora_profile_updated'));
-        } catch (err) {}
-        showToast('📷 Profile photo uploaded successfully!');
-      };
-      reader.readAsDataURL(file);
+        await api.updateMyProfile({ avatarUrl: uploadedUrl }).catch(() => {});
+        window.dispatchEvent(new Event('flavora_profile_updated'));
+        showToast('📷 Profile photo uploaded to Cloudinary!');
+      } catch (err) {
+        showToast(`Upload failed: ${err.message}`);
+      }
     }
   };
 

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Table2, Plus, QrCode, Eye, EyeOff, CheckCircle2, Users, Clock, RefreshCw, Search, X, Printer, Check, Sparkles, Link2, UploadCloud, Image as ImageIcon, Edit, Trash2, Clipboard, MoreVertical, Copy } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, getQrImageUrl } from '../../services/api';
 import { getTableMenuUrl, compositeQrWithLogo } from '../../utils/qrUrlHelper';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 import { onSocketEvent } from '../../services/socket';
@@ -164,7 +164,7 @@ export default function ManagerTablesPage() {
 
             const activeOrder = combinedOrders.find(o => {
               if (!o) return false;
-              const isClosed = o.status === 'Completed' || o.status === 'Cancelled' || o.status === 'Paid' || o.payment === 'Completed' || o.payment === 'Paid';
+              const isClosed = o.status === 'Completed' || o.status === 'Cancelled' || o.status === 'Paid' || o.status === 'Expired' || o.payment === 'Completed' || o.payment === 'Paid';
               if (isClosed) return false;
 
               // 1. Match by table currentOrder ID
@@ -234,14 +234,24 @@ export default function ManagerTablesPage() {
     window.addEventListener('storage', handleSync);
 
     const unsubResv = onSocketEvent('reservation_created', handleSync);
+    const unsubResvUpd = onSocketEvent('reservation_updated', handleSync);
     const unsubTbl = onSocketEvent('table_updated', handleSync);
     const unsubSess = onSocketEvent('table_session_updated', handleSync);
+    const unsubOrd = onSocketEvent('order_created', handleSync);
+    const unsubOrdUpd = onSocketEvent('order_updated', handleSync);
+    const unsubBill = onSocketEvent('bill_generated', handleSync);
+    const unsubStaff = onSocketEvent('staff_updated', handleSync);
 
     return () => {
       clearInterval(interval);
       if (typeof unsubResv === 'function') unsubResv();
+      if (typeof unsubResvUpd === 'function') unsubResvUpd();
       if (typeof unsubTbl === 'function') unsubTbl();
       if (typeof unsubSess === 'function') unsubSess();
+      if (typeof unsubOrd === 'function') unsubOrd();
+      if (typeof unsubOrdUpd === 'function') unsubOrdUpd();
+      if (typeof unsubBill === 'function') unsubBill();
+      if (typeof unsubStaff === 'function') unsubStaff();
       window.removeEventListener('flavora_tables_updated', handleSync);
       window.removeEventListener('storage', handleSync);
     };
@@ -281,9 +291,9 @@ export default function ManagerTablesPage() {
     setQrModalTab(tbl.customQrUrl ? 'custom' : 'generated');
 
     // Customer menu QR link dynamically generated without port 5173 in production
-    const targetLink = getTableMenuUrl(tbl.num);
+    const targetLink = getTableMenuUrl(tbl.num, tbl.qrToken || '');
     setSelectedQrLink(targetLink);
-    const defaultQrImage = `https://api.qrserver.com/v1/create-qr-code/?size=360x360&ecc=H&data=${encodeURIComponent(targetLink)}`;
+    const defaultQrImage = getQrImageUrl(targetLink, 360);
     setBackendQrDataUrl(defaultQrImage);
 
     // Composite circular emblem logo in the center of the QR code image
@@ -367,10 +377,10 @@ export default function ManagerTablesPage() {
   const handlePrintSingleQr = (tbl) => {
     const targetTable = tbl || selectedQrTable;
     if (!targetTable) return;
-    const targetLink = getTableMenuUrl(targetTable.num);
+    const targetLink = getTableMenuUrl(targetTable.num, targetTable.qrToken || '');
     const qrSrc = (targetTable.id === selectedQrTable?.id && backendQrDataUrl)
       ? backendQrDataUrl
-      : (targetTable.customQrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=400x400&ecc=H&data=${encodeURIComponent(targetLink)}`);
+      : (targetTable.customQrUrl || getQrImageUrl(targetLink, 400));
 
     const restName = brandName || 'Flavora Kitchen';
     const printWindow = window.open('', '_blank', 'width=750,height=900');
@@ -547,8 +557,8 @@ export default function ManagerTablesPage() {
     }
 
     const cardsHtml = tables.map(tbl => {
-      const targetLink = getTableMenuUrl(tbl.num);
-      const qrSrc = tbl.customQrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=360x360&ecc=H&data=${encodeURIComponent(targetLink)}`;
+      const targetLink = getTableMenuUrl(tbl.num, tbl.qrToken || '');
+      const qrSrc = tbl.customQrUrl || getQrImageUrl(targetLink, 360);
       return `
         <div class="standee-wrapper">
           <div class="standee-card">
@@ -1134,6 +1144,25 @@ export default function ManagerTablesPage() {
                     <span className="ticket-guest-name">{tbl.customer && tbl.customer !== '-' ? tbl.customer : (tbl.guest && tbl.guest !== '-' ? tbl.guest : 'Guest Diner')}</span>
                     <span className="ticket-price-tag">{tbl.amount && tbl.amount !== '-' ? tbl.amount : '₹0'}</span>
                   </div>
+                  {tbl.activeOrder && (() => {
+                    const ord = tbl.activeOrder;
+                    const isPaid = ord.paymentStatus === 'Paid' || ord.payment === 'Paid' || ord.status === 'Completed' || ord.status === 'Paid';
+                    const isAwaiting = ord.status === 'Bill Generated' || ord.paymentStatus === 'Awaiting Payment' || ord.payment === 'Awaiting Payment';
+                    return (
+                      <div style={{
+                        marginTop: '0.35rem',
+                        fontSize: '0.68rem',
+                        fontWeight: 800,
+                        padding: '0.15rem 0.45rem',
+                        borderRadius: '6px',
+                        display: 'inline-block',
+                        backgroundColor: isPaid ? 'rgba(220,252,231,0.95)' : (isAwaiting ? 'rgba(254,243,199,0.95)' : 'rgba(255,237,213,0.95)'),
+                        color: isPaid ? '#166534' : (isAwaiting ? '#B45309' : '#C2410C')
+                      }}>
+                        {isPaid ? '✓ Payment: Paid' : isAwaiting ? '⏳ Awaiting Payment' : '💳 Payment: Pending'}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
 
@@ -1501,25 +1530,19 @@ export default function ManagerTablesPage() {
                       onChange={async (e) => {
                         const file = e.target.files?.[0];
                         if (file) {
-                          const reader = new FileReader();
-                          reader.onload = async (event) => {
-                            if (event.target?.result) {
-                              setIsUploadingQr(true);
-                              showToast('Uploading custom QR image...');
-                              try {
-                                const res = await api.uploadImage(event.target.result, 'table_qrs');
-                                if (res && res.url) {
-                                  setCustomQrUrlInput(res.url);
-                                  showToast('Custom QR image uploaded to Cloudinary!');
-                                }
-                              } catch (err) {
-                                setCustomQrUrlInput(event.target.result);
-                              } finally {
-                                setIsUploadingQr(false);
-                              }
+                          setIsUploadingQr(true);
+                          showToast('Uploading custom QR image to Cloudinary...');
+                          try {
+                            const res = await api.uploadImage(file);
+                            if (res && res.url) {
+                              setCustomQrUrlInput(res.url);
+                              showToast('Custom QR image uploaded to Cloudinary!');
                             }
-                          };
-                          reader.readAsDataURL(file);
+                          } catch (err) {
+                            showToast(`Upload failed: ${err.message}`);
+                          } finally {
+                            setIsUploadingQr(false);
+                          }
                         }
                       }}
                       className="form-control"

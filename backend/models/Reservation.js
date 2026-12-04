@@ -7,7 +7,7 @@ const reservationSchema = new mongoose.Schema({
   guests: { type: Number, default: 2 },
   date: { type: String, required: true },
   timeSlot: { type: String, required: true },
-  tableNo: { type: String, default: 'Unassigned' },
+  tableNo: { type: String, default: null },
   section: { type: String, default: 'Main Hall' },
   specialOccasion: { type: String, default: 'None' },
   notes: { type: String, default: '' },
@@ -19,5 +19,18 @@ const reservationSchema = new mongoose.Schema({
     default: 'Confirmed'
   }
 }, { timestamps: true });
+
+// Prevent double-booking of the same table + date + timeSlot for active reservations;
+// Cancelled/Completed/No_Show reservations drop out of this partial index and free the slot.
+reservationSchema.index(
+  { tableNo: 1, date: 1, timeSlot: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      tableNo: { $type: 'string' },
+      status: { $in: ['Pending', 'Confirmed', 'Checked_In', 'Seated'] }
+    }
+  }
+);
 
 module.exports = mongoose.model('Reservation', reservationSchema);

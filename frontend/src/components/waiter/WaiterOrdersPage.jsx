@@ -291,14 +291,7 @@ export default function WaiterOrdersPage() {
       }
 
       const isBackendLive = Array.isArray(data);
-      let localOrders = [];
-      try {
-        const raw = localStorage.getItem('flavora_manager_orders');
-        if (raw) localOrders = JSON.parse(raw);
-      } catch (e) { }
-
       const dbList = isBackendLive ? data : [];
-      const localList = Array.isArray(localOrders) ? localOrders : [];
 
       const getCleanOrderId = (ord, idx) => {
         if (!ord) return `ORD-${idx + 1}`;
@@ -307,17 +300,9 @@ export default function WaiterOrdersPage() {
         return String(raw).replace(/^#/i, '').trim();
       };
 
-      // When backend is connected, DATABASE is the single source of truth.
-      // We must NOT resurrect orders deleted from the database.
-      let sourceOrders = [];
-      if (isBackendLive) {
-        sourceOrders = dbList;
-        try {
-          localStorage.setItem('flavora_manager_orders', JSON.stringify(dbList));
-        } catch (e) { }
-      } else {
-        sourceOrders = localList;
-      }
+      // Strictly use MongoDB database orders (no localStorage fallback)
+      const sourceOrders = dbList;
+      const localList = [];
 
       const merged = sourceOrders.map((ordDoc, idx) => {
         const cleanId = getCleanOrderId(ordDoc, idx);
@@ -643,7 +628,7 @@ export default function WaiterOrdersPage() {
   const handleGenerateBill = async (order) => {
     try {
       const orderId = order._id || order.id || order.orderId;
-      await handleUpdateStatus(orderId, 'Bill Generated', { payment: 'Awaiting Payment' });
+      await handleUpdateStatus(orderId, 'Bill Generated', { payment: 'Awaiting Payment', paymentStatus: 'Awaiting Payment' });
       setBillingOrder(null);
       setPaymentModalOrder(null);
       showNotification(`✓ Bill Presented for Table ${order.table || 'T-01'}! Waiting for customer payment.`);
@@ -739,6 +724,16 @@ export default function WaiterOrdersPage() {
     (sessionUser.role.toLowerCase().includes('admin') || sessionUser.role.toLowerCase().includes('manager'))
   );
 
+  const isSameWaiterName = (orderWaiterName) => {
+    const myName = String(sessionUser?.name || '').toLowerCase().trim();
+    const ordName = String(orderWaiterName || '').toLowerCase().trim();
+    if (!myName || !ordName) return false;
+    if (myName === ordName) return true;
+    const myTokens = myName.split(/\s+/).filter(t => t && t !== 'waiter');
+    const ordTokens = ordName.split(/\s+/).filter(t => t && t !== 'waiter');
+    return myTokens.some(t => ordTokens.includes(t));
+  };
+
   // When an order is accepted by another waiter, it disappears from this waiter's dashboard
   const isAcceptedByOtherWaiter = (o) => {
     if (isManagerOrAdmin) return false;
@@ -746,6 +741,7 @@ export default function WaiterOrdersPage() {
     const orderWaiterId = o.waiterId ? String(o.waiterId).trim() : '';
     if (!orderWaiterId) return false; // Unassigned -> visible to all waiters
     if (orderWaiterId === String(currentWaiterId).trim()) return false; // Assigned to THIS waiter -> visible
+    if (isSameWaiterName(o.waiterName)) return false; // Same waiter name -> visible
 
     // If order has an assigned/accepted waiter who is NOT this waiter, it is claimed -> hide it
     const isAccepted = o.waiterStatus === 'ACCEPTED' || o.waiterStatus === 'SERVING' || o.waiterStatus === 'SERVED' || Boolean(o.waiterAcceptedAt);
@@ -963,7 +959,7 @@ export default function WaiterOrdersPage() {
                 const isAllReady = totalItemsCount > 0 && readyCount === totalItemsCount && deliveredCount === 0;
                 const isPartiallyReady = readyCount > 0 && (readyCount + deliveredCount) < totalItemsCount;
 
-                const isBillGenerated = !hasUndeliveredDishes && (order.status === 'Bill Generated' || order.payment === 'Awaiting Payment');
+                const isBillGenerated = !hasUndeliveredDishes && (order.status === 'Bill Generated' || order.payment === 'Awaiting Payment' || order.paymentStatus === 'Awaiting Payment' || order.paymentStatus === 'Bill Generated');
                 const isPaid = order.status === 'Completed' || order.status === 'Paid' || order.payment === 'Completed' || order.payment === 'Paid' || order.paymentStatus === 'Paid';
                 const isServed = isAllDelivered;
 
@@ -1110,17 +1106,25 @@ export default function WaiterOrdersPage() {
                         </div>
 
                         {(() => {
-                          const isPaid = order.status === 'Completed' || order.status === 'Paid' || order.payment === 'Paid' || order.payment === 'Completed';
+                          const isPaid = order.status === 'Completed' || order.status === 'Paid' || order.payment === 'Paid' || order.payment === 'Completed' || order.paymentStatus === 'Paid';
                           const { grandTotal } = getBillingDetails(order, branding);
 
                           return (
                             <div style={{ marginTop: '0.5rem' }}>
                               {/* Final Bill Display */}
-                              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#166534', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+                              <div style={{ fontSize: '1.1rem', fontWeight: 900, color: '#166534', fontFamily: 'var(--font-heading)', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '0.4rem', flexWrap: 'wrap' }}>
                                 <span>₹{formatMoney(grandTotal)}</span>
-                                {isPaid && (
+                                {isPaid ? (
                                   <span style={{ fontSize: '0.7rem', backgroundColor: '#DCFCE7', color: '#166534', fontWeight: 800, padding: '0.15rem 0.45rem', borderRadius: '6px', border: '1px solid #86EFAC' }}>
-                                    ✓ PAID
+                                    ✓ PAID{order.paymentMethod ? ` (${order.paymentMethod})` : ''}
+                                  </span>
+                                ) : isBillGenerated ? (
+                                  <span style={{ fontSize: '0.7rem', backgroundColor: '#FEF3C7', color: '#B45309', fontWeight: 800, padding: '0.15rem 0.45rem', borderRadius: '6px', border: '1px solid #FCD34D' }}>
+                                    ⏳ Awaiting Payment
+                                  </span>
+                                ) : (
+                                  <span style={{ fontSize: '0.7rem', backgroundColor: '#FFF7ED', color: '#C2410C', fontWeight: 800, padding: '0.15rem 0.45rem', borderRadius: '6px', border: '1px solid #FDBA74' }}>
+                                    💳 Payment: Pending
                                   </span>
                                 )}
                               </div>
@@ -1249,29 +1253,56 @@ export default function WaiterOrdersPage() {
                                 }}>
                                   ✓ All {totalItemsCount} Dishes Served to Table {order.table || '01'}
                                 </div>
-                                <button
-                                  type="button"
-                                  onClick={() => handleGenerateBill(order)}
-                                  style={{
-                                    width: '100%',
-                                    backgroundColor: '#0F2A1D',
-                                    color: '#FFFFFF',
-                                    border: 'none',
-                                    padding: '0.65rem',
-                                    borderRadius: '10px',
-                                    fontSize: '0.84rem',
-                                    fontWeight: 900,
-                                    cursor: 'pointer',
-                                    display: 'flex',
-                                    alignItems: 'center',
-                                    justifyContent: 'center',
-                                    gap: '0.4rem',
-                                    boxShadow: '0 4px 12px rgba(15, 42, 29, 0.25)'
-                                  }}
-                                >
-                                  <Receipt size={16} />
-                                  <span>📄 Generate & Present Bill</span>
-                                </button>
+                                <div style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleGenerateBill(order)}
+                                    style={{
+                                      flex: 1,
+                                      minWidth: '140px',
+                                      backgroundColor: '#0F2A1D',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      padding: '0.65rem',
+                                      borderRadius: '10px',
+                                      fontSize: '0.82rem',
+                                      fontWeight: 900,
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: '0.35rem',
+                                      boxShadow: '0 4px 12px rgba(15, 42, 29, 0.25)'
+                                    }}
+                                  >
+                                    <Receipt size={15} />
+                                    <span>📄 Generate Bill</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setPaymentModalOrder(order)}
+                                    style={{
+                                      flex: 1,
+                                      minWidth: '140px',
+                                      backgroundColor: '#166534',
+                                      color: '#FFFFFF',
+                                      border: 'none',
+                                      padding: '0.65rem',
+                                      borderRadius: '10px',
+                                      fontSize: '0.82rem',
+                                      fontWeight: 900,
+                                      cursor: 'pointer',
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'center',
+                                      gap: '0.35rem',
+                                      boxShadow: '0 4px 12px rgba(22, 101, 52, 0.25)'
+                                    }}
+                                  >
+                                    <CreditCard size={15} />
+                                    <span>💳 Collect Payment</span>
+                                  </button>
+                                </div>
                               </div>
                             );
                           }
@@ -1399,21 +1430,26 @@ export default function WaiterOrdersPage() {
                           </div>
                           <button
                             type="button"
-                            disabled
+                            onClick={() => setPaymentModalOrder(order)}
                             style={{
                               width: '100%',
-                              backgroundColor: '#FFFBEB',
-                              color: '#B45309',
-                              border: '1px solid #FCD34D',
-                              padding: '0.55rem',
+                              backgroundColor: '#166534',
+                              color: '#FFFFFF',
+                              border: 'none',
+                              padding: '0.6rem',
                               borderRadius: '8px',
-                              fontSize: '0.78rem',
-                              fontWeight: 800,
-                              cursor: 'not-allowed',
-                              textAlign: 'center'
+                              fontSize: '0.82rem',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              gap: '0.4rem',
+                              boxShadow: '0 4px 10px rgba(22, 101, 52, 0.25)'
                             }}
                           >
-                            [ Waiting for Payment ]
+                            <CreditCard size={15} />
+                            <span>💳 Confirm Payment (Cash / UPI / Card)</span>
                           </button>
                         </div>
                       )}
@@ -1721,8 +1757,10 @@ export default function WaiterOrdersPage() {
             {(() => {
               const details = getBillingDetails(paymentModalOrder, branding);
               const { subtotal, cgstAmount, sgstAmount, gstAmount, grandTotal, cgstLabel, sgstLabel } = details;
+              const discAmt = Number(appliedCoupon?.discountAmount ?? paymentModalOrder.discountAmount ?? paymentModalOrder.discount ?? 0);
+              const amountAfterDiscount = Math.max(0, Number((grandTotal - discAmt).toFixed(2)));
               const customerTip = Number(tipInput !== '' ? tipInput : (paymentModalOrder.tip ?? paymentModalOrder.tipAmount ?? 0));
-              const customerPaid = grandTotal + customerTip;
+              const customerPaid = Number((amountAfterDiscount + customerTip).toFixed(2));
 
               const isAlreadyPaid = paymentModalOrder.status === 'Completed' || paymentModalOrder.status === 'Paid' || paymentModalOrder.payment === 'Paid' || paymentModalOrder.paymentStatus === 'Paid';
 
@@ -1980,7 +2018,7 @@ export default function WaiterOrdersPage() {
 
                       {/* Confirm Action Buttons */}
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                        {paymentModalOrder.status !== 'Bill Generated' && paymentModalOrder.payment !== 'Awaiting Payment' && (
+                        {paymentModalOrder.status !== 'Bill Generated' && paymentModalOrder.payment !== 'Awaiting Payment' && paymentModalOrder.paymentStatus !== 'Awaiting Payment' && (
                           <button
                             disabled={isProcessingPayment}
                             onClick={() => handleGenerateBill(paymentModalOrder)}
@@ -2028,7 +2066,7 @@ export default function WaiterOrdersPage() {
                             }}
                           >
                             <CheckCircle2 size={18} />
-                            {isProcessingPayment ? 'Processing...' : `Confirm Cash Payment (₹${customerPaid})`}
+                            {isProcessingPayment ? 'Processing...' : `Confirm ${paymentMethod} Payment (₹${customerPaid})`}
                           </button>
 
                           <button

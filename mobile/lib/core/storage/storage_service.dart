@@ -1,19 +1,38 @@
 import 'dart:convert';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../models/user_model.dart';
 
 class StorageService {
+  static const _secureStorage = FlutterSecureStorage();
   static const String _keyToken = 'flavora_auth_token';
+  static const String _keyRefreshToken = 'flavora_refresh_token';
   static const String _keyUser = 'flavora_auth_user';
+  static String? _cachedToken;
+  static String? _cachedRefreshToken;
 
   static Future<void> saveToken(String token) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyToken, token);
+    _cachedToken = token;
+    await _secureStorage.write(key: _keyToken, value: token);
   }
 
   static Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyToken);
+    if (_cachedToken != null && _cachedToken!.isNotEmpty) return _cachedToken;
+    _cachedToken = await _secureStorage.read(key: _keyToken);
+    return _cachedToken;
+  }
+
+  static Future<void> saveRefreshToken(String refreshToken) async {
+    _cachedRefreshToken = refreshToken;
+    await _secureStorage.write(key: _keyRefreshToken, value: refreshToken);
+  }
+
+  static Future<String?> getRefreshToken() async {
+    if (_cachedRefreshToken != null && _cachedRefreshToken!.isNotEmpty) {
+      return _cachedRefreshToken;
+    }
+    _cachedRefreshToken = await _secureStorage.read(key: _keyRefreshToken);
+    return _cachedRefreshToken;
   }
 
   static Future<void> saveUser(UserModel user) async {
@@ -54,14 +73,14 @@ class StorageService {
     await prefs.remove(_keyGuestMode);
   }
 
-  static Future<void> saveRingtone(String ringtone) async {
+  static Future<void> saveRingtone(String tone) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyRingtone, ringtone);
+    await prefs.setString(_keyRingtone, tone);
   }
 
   static Future<String> getRingtone() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyRingtone) ?? 'Flavora Chime (Default)';
+    return prefs.getString(_keyRingtone) ?? 'Kitchen Bell Classic';
   }
 
   static Future<void> saveSoundEnabled(bool enabled) async {
@@ -85,8 +104,11 @@ class StorageService {
   }
 
   static Future<void> clearSession() async {
+    _cachedToken = null;
+    _cachedRefreshToken = null;
+    await _secureStorage.delete(key: _keyToken);
+    await _secureStorage.delete(key: _keyRefreshToken);
     final prefs = await SharedPreferences.getInstance();
-    await prefs.remove(_keyToken);
     await prefs.remove(_keyUser);
     await prefs.remove(_keyGuestMode);
   }

@@ -9,14 +9,22 @@ const {
   notifyChefReady,
   notifyWaiterAccepted,
   notifyWaiterServing,
-  notifyWaiterServed
+  notifyWaiterServed,
+  notifyAssistanceUpdated
 } = require('../socket');
 
 const getOrders = async (req, res) => {
   try {
     let query = {};
+    let userRole = '';
+
+    if (req.query.sessionToken !== undefined) {
+      return errorResponse(res, 'sessionToken must be passed in X-Session-Token header, not query string', 400);
+    }
+
+    const headerSessionToken = req.headers['x-session-token'];
     if (req.user) {
-      const userRole = (req.user.role || '').toLowerCase();
+      userRole = (req.user.role || '').toLowerCase();
       if (userRole.includes('manager')) {
         query.$or = [
           { managerId: req.user._id.toString() },
@@ -24,23 +32,98 @@ const getOrders = async (req, res) => {
           { managerId: { $exists: false } }
         ];
       } else if (userRole.includes('waiter') || userRole.includes('chef') || userRole.includes('receptionist')) {
-        if (req.user.managerId) {
-          query.$or = [
-            { managerId: req.user.managerId.toString() },
-            { managerId: { $in: ['', null, undefined] } },
-            { managerId: { $exists: false } }
+        const andConditions = [];
+        if (req.user.managerId && !userRole.includes('chef') && !userRole.includes('waiter')) {
+          andConditions.push({
+            $or: [
+              { managerId: req.user.managerId.toString() },
+              { managerId: { $in: ['', null, undefined] } },
+              { managerId: { $exists: false } }
+            ]
+          });
+        }
+        // Waiter sees their own orders, assigned-table orders, and unassigned floor QR orders
+        if (userRole.includes('waiter')) {
+          const Table = require('../models/Table');
+          const assignedTables = await Table.find({
+            assignedWaiterId: req.user._id.toString()
+          }).select('number name').lean();
+          const assignedTableVariants = new Set();
+          for (const t of assignedTables) {
+            [t.number, t.name].filter(Boolean).forEach((val) => {
+              const raw = String(val).trim();
+              assignedTableVariants.add(raw);
+              const digits = raw.replace(/[^0-9]/g, '');
+              if (digits) {
+                const n = String(parseInt(digits, 10));
+                const pad = n.padStart(2, '0');
+                assignedTableVariants.add(n);
+                assignedTableVariants.add(pad);
+                assignedTableVariants.add(`T-${pad}`);
+                assignedTableVariants.add(`Table ${pad}`);
+                assignedTableVariants.add(`Table ${n}`);
+              }
+            });
+          }
+          const waiterOr = [
+            { waiterId: req.user._id.toString() },
+            { waiterId: { $in: ['', null] } },
+            { waiterId: { $exists: false } }
           ];
+          if (req.user.name && String(req.user.name).trim()) {
+            const firstToken = String(req.user.name).trim().split(/\s+/).filter(t => t.toLowerCase() !== 'waiter')[0];
+            if (firstToken && firstToken.length >= 3) {
+              const esc = firstToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+              waiterOr.push({ waiterName: { $regex: esc, $options: 'i' } });
+            }
+          }
+          if (assignedTableVariants.size > 0) {
+            waiterOr.push({ table: { $in: [...assignedTableVariants] } });
+          }
+          andConditions.push({ $or: waiterOr });
+          query.status = { $nin: ['Completed', 'Cancelled', 'Expired'] };
+        }
+        if (andConditions.length === 1) {
+          Object.assign(query, andConditions[0]);
+        } else if (andConditions.length > 1) {
+          query.$and = andConditions;
+        }
+        // Receptionist sees today's orders only
+        if (userRole.includes('receptionist')) {
+          const startOfToday = new Date();
+          startOfToday.setHours(0, 0, 0, 0);
+          query.createdAt = { $gte: startOfToday };
         }
       }
-    } else if (req.query.managerId) {
-      query.$or = [
-        { managerId: req.query.managerId },
-        { managerId: { $in: ['', null, undefined] } },
-        { managerId: { $exists: false } }
-      ];
+    } else if (headerSessionToken && typeof headerSessionToken === 'string' && headerSessionToken.trim()) {
+      const TableSession = require('../models/TableSession');
+      const { hashSessionToken } = require('../utils/sessionToken');
+      const token = headerSessionToken.trim();
+      const tokenHash = hashSessionToken(token);
+      const session = await TableSession.findOne({
+        sessionTokenHash: tokenHash,
+        status: 'ACTIVE',
+        expiresAt: { $gt: new Date() }
+      }).lean();
+      if (!session) {
+        return errorResponse(res, 'Not authorized: invalid or expired table session', 401);
+      }
+      query.sessionId = session._id.toString();
+    } else {
+      return errorResponse(res, 'Not authorized: authentication or active table session required', 401);
     }
 
-    const orders = await orderService.getOrders(query);
+    let orders = await orderService.getOrders(query);
+
+    // Kitchen/Chef does not receive customer contact details (phone)
+    if (userRole.includes('chef') && Array.isArray(orders)) {
+      orders = orders.map((o) => {
+        const obj = typeof o.toObject === 'function' ? o.toObject() : { ...o };
+        delete obj.phone;
+        return obj;
+      });
+    }
+
     return successResponse(res, orders, 'Orders retrieved successfully');
   } catch (error) {
     return errorResponse(res, error.message, 500);
@@ -50,7 +133,20 @@ const getOrders = async (req, res) => {
 const createOrder = async (req, res) => {
   try {
     const orderData = { ...req.body };
+    // Never trust client-supplied identity, pricing, or payment/order status
+    delete orderData.userId;
+    delete orderData.managerId;
+    delete orderData.status;
+    delete orderData.payment;
+    delete orderData.paymentStatus;
+    delete orderData.total;
+    delete orderData.subtotal;
+    delete orderData.grandTotal;
+    delete orderData.discountAmount;
+    delete orderData.gstAmount;
+
     if (req.user) {
+      orderData.userId = req.user._id.toString();
       const userRole = (req.user.role || '').toLowerCase();
       if (userRole.includes('manager')) {
         orderData.managerId = req.user._id.toString();
@@ -147,6 +243,9 @@ const updateOrderItemStatus = async (req, res) => {
 
 const clearAllOrders = async (req, res) => {
   try {
+    if (req.body?.confirm !== 'DELETE_ALL_ORDERS') {
+      return errorResponse(res, 'Explicit confirmation (confirm: "DELETE_ALL_ORDERS") is required', 400);
+    }
     const TableModel = require('../models/Table');
     await Order.deleteMany({});
     await TableModel.updateMany({}, { status: 'Available', currentOrder: '', cleaningUntil: null });
@@ -169,6 +268,10 @@ const callWaiter = async (req, res) => {
       status: 'NEW',
       createdAt: new Date()
     });
+
+    try {
+      notifyAssistanceUpdated(newAssistance);
+    } catch (e) {}
 
     return successResponse(res, newAssistance, `Service request sent to Waiter for Table ${cleanTable}`);
   } catch (error) {
@@ -194,6 +297,11 @@ const updateAssistanceStatus = async (req, res) => {
     if (status === 'RESOLVED') updateData.resolvedAt = new Date();
 
     const updated = await AssistanceRequest.findByIdAndUpdate(id, updateData, { new: true });
+    if (updated) {
+      try {
+        notifyAssistanceUpdated(updated);
+      } catch (e) {}
+    }
     return successResponse(res, updated, `Assistance request updated to ${status}`);
   } catch (error) {
     return errorResponse(res, error.message, 400);
@@ -586,8 +694,8 @@ const waiterAcceptOrder = async (req, res) => {
       return errorResponse(res, 'Order has already been served.', 400);
     }
 
-    const waiterIdVal = req.user ? req.user._id.toString() : (req.body.waiterId || '');
-    const waiterNameVal = req.user ? req.user.name : (req.body.waiterName || 'Waiter');
+    const waiterIdVal = req.user._id.toString();
+    const waiterNameVal = req.user.name || 'Waiter';
 
     order.waiterId = waiterIdVal;
     order.waiterName = waiterNameVal;
@@ -712,10 +820,24 @@ const confirmWaiterPayment = async (req, res) => {
       if (socket.notifyOrderStatusUpdated) {
         socket.notifyOrderStatusUpdated(updated, {
           status: updated.status,
+          paymentStatus: updated.paymentStatus,
+          paymentMethod: updated.paymentMethod,
           waiterPaymentConfirmation: 'CONFIRMED',
           waiterPaymentConfirmedBy: updated.waiterPaymentConfirmedBy,
           waiterPaymentConfirmedAt: updated.waiterPaymentConfirmedAt
         });
+      }
+      if (socket.emitDomainEvent) {
+        const payPayload = {
+          orderId: updated.orderId || updated._id,
+          table: updated.table,
+          amount: updated.total || updated.totalAmount || 0,
+          paymentMethod: updated.paymentMethod || 'Cash',
+          paymentStatus: 'Paid',
+          status: 'Completed'
+        };
+        socket.emitDomainEvent('payment_updated', payPayload);
+        socket.emitDomainEvent('payment_created', payPayload);
       }
     } catch (sErr) {
       console.warn('Socket error in confirmWaiterPayment:', sErr.message);

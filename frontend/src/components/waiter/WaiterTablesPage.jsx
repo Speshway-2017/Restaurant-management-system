@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Table2, Plus, Sparkles, RefreshCw, CheckCircle2, User, Clock, UtensilsCrossed, Eye, X, Bell, DollarSign, AlertCircle, Search, Filter, Receipt, CreditCard, QrCode, Check, Ticket, Coins } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS } from '../../services/socket';
 import { clearTableSessionStorage } from '../../utils/orderUtils';
 import { groupTablesForFloorPlan } from '../../utils/floorPlanUtils';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
@@ -133,13 +134,15 @@ export default function WaiterTablesPage() {
 
   useEffect(() => {
     fetchTablesAndOrders();
-    const interval = setInterval(fetchTablesAndOrders, 4000);
+    const interval = setInterval(fetchTablesAndOrders, 10000);
     window.addEventListener('flavora_tables_updated', fetchTablesAndOrders);
     window.addEventListener('flavora_orders_updated', fetchTablesAndOrders);
     window.addEventListener('storage', fetchTablesAndOrders);
+    const unsubSocket = subscribeSocketEvents([...ORDER_SYNC_EVENTS, ...TABLE_SYNC_EVENTS, 'payment_updated'], fetchTablesAndOrders);
 
     return () => {
       clearInterval(interval);
+      unsubSocket();
       window.removeEventListener('flavora_tables_updated', fetchTablesAndOrders);
       window.removeEventListener('flavora_orders_updated', fetchTablesAndOrders);
       window.removeEventListener('storage', fetchTablesAndOrders);
@@ -245,11 +248,12 @@ export default function WaiterTablesPage() {
       const orderId = order._id || order.id || order.orderId;
       await api.updateOrderStatus(orderId, 'Bill Generated', {
         status: 'Bill Generated',
-        payment: 'Awaiting Payment'
+        payment: 'Awaiting Payment',
+        paymentStatus: 'Awaiting Payment'
       }).catch(() => { });
 
-      setOrders(prev => prev.map(o => (o._id === orderId || o.id === orderId) ? { ...o, status: 'Bill Generated', payment: 'Awaiting Payment' } : o));
-      setBillingOrder({ ...order, status: 'Bill Generated', payment: 'Awaiting Payment' });
+      setOrders(prev => prev.map(o => (o._id === orderId || o.id === orderId) ? { ...o, status: 'Bill Generated', payment: 'Awaiting Payment', paymentStatus: 'Awaiting Payment' } : o));
+      setBillingOrder({ ...order, status: 'Bill Generated', payment: 'Awaiting Payment', paymentStatus: 'Awaiting Payment' });
       showNotification(`Bill Generated for Table ${order.table}. Order Status: Awaiting Payment. Table STAYS Occupied.`);
     } catch (e) {
       console.error(e);
@@ -897,11 +901,28 @@ export default function WaiterTablesPage() {
                         <div style={{ fontSize: '0.74rem', color: '#64748B', fontWeight: 600 }}>
                           🍲 {Array.isArray(activeOrder.items) ? activeOrder.items.length : 1} Items • Order #{getOrderId(activeOrder)}
                         </div>
-                        {activeOrder.status === 'Bill Generated' && (
-                          <div style={{ marginTop: '0.35rem', fontSize: '0.72rem', color: '#B45309', fontWeight: 800, backgroundColor: '#FEF3C7', padding: '0.2rem 0.5rem', borderRadius: '6px' }}>
-                            ⏳ Bill Presented • Awaiting Payment
-                          </div>
-                        )}
+                        {(() => {
+                          const isOrderPaid = activeOrder.paymentStatus === 'Paid' || activeOrder.payment === 'Paid' || activeOrder.payment === 'Completed' || activeOrder.status === 'Completed' || activeOrder.status === 'Paid';
+                          const isAwaiting = activeOrder.status === 'Bill Generated' || activeOrder.payment === 'Awaiting Payment' || activeOrder.paymentStatus === 'Awaiting Payment';
+                          return (
+                            <div style={{
+                              marginTop: '0.35rem',
+                              fontSize: '0.72rem',
+                              color: isOrderPaid ? '#166534' : (isAwaiting ? '#B45309' : '#C2410C'),
+                              fontWeight: 800,
+                              backgroundColor: isOrderPaid ? '#DCFCE7' : (isAwaiting ? '#FEF3C7' : '#FFF7ED'),
+                              border: isOrderPaid ? '1px solid #86EFAC' : (isAwaiting ? '1px solid #FCD34D' : '1px solid #FDBA74'),
+                              padding: '0.2rem 0.5rem',
+                              borderRadius: '6px'
+                            }}>
+                              {isOrderPaid
+                                ? `✓ Payment: Paid${activeOrder.paymentMethod ? ` (${activeOrder.paymentMethod})` : ''}`
+                                : isAwaiting
+                                  ? '⏳ Bill Presented • Awaiting Payment'
+                                  : '💳 Payment: Pending'}
+                            </div>
+                          );
+                        })()}
                       </div>
                     ) : realStatus === 'Cleaning' ? (
                       <div 
@@ -942,7 +963,7 @@ export default function WaiterTablesPage() {
                         <span>Details</span>
                       </button>
 
-                      {activeOrder && activeOrder.status !== 'Bill Generated' && activeOrder.payment !== 'Awaiting Payment' && (() => {
+                      {activeOrder && activeOrder.status !== 'Bill Generated' && activeOrder.payment !== 'Awaiting Payment' && activeOrder.paymentStatus !== 'Awaiting Payment' && (() => {
                         const items = Array.isArray(activeOrder.items) ? activeOrder.items : [];
                         const totalCount = items.length;
                         const deliveredCount = items.filter(i => i && (i.isDelivered || i.status === 'SERVED' || i.status === 'DELIVERED')).length;
@@ -977,7 +998,16 @@ export default function WaiterTablesPage() {
                       })()}
                     </div>
 
-                    {activeOrder && (activeOrder.status === 'Bill Generated' || activeOrder.payment === 'Awaiting Payment') && (
+                    {activeOrder &&
+                      activeOrder.paymentStatus !== 'Paid' &&
+                      activeOrder.payment !== 'Paid' &&
+                      activeOrder.status !== 'Completed' &&
+                      activeOrder.status !== 'Paid' &&
+                      (activeOrder.status === 'Bill Generated' ||
+                        activeOrder.payment === 'Awaiting Payment' ||
+                        activeOrder.paymentStatus === 'Awaiting Payment' ||
+                        activeOrder.status === 'Served' ||
+                        (Array.isArray(activeOrder.items) && activeOrder.items.length > 0 && activeOrder.items.every(i => i && (i.isDelivered || i.status === 'SERVED' || i.status === 'DELIVERED')))) && (
                       <button
                         onClick={() => setPaymentModalOrder(activeOrder)}
                         style={{
@@ -1328,7 +1358,7 @@ export default function WaiterTablesPage() {
                                 {hasDiscount && (
                                   <div style={{ color: '#DC2626', fontWeight: 800, display: 'flex', justifyContent: 'space-between' }}>
                                     <span>Coupon ({couponName || 'Applied'}):</span>
-                                    <span>-₹{actualDiscount}</span>
+                                    <span>-₹{Number(actualDiscount || 0).toFixed(2).replace(/\.00$/, '')}</span>
                                   </div>
                                 )}
 
@@ -1384,6 +1414,47 @@ export default function WaiterTablesPage() {
                     >
                       🟢 Mark Cleaned & Available
                     </button>
+                  )}
+
+                  {selectedTable.activeOrder && selectedTable.activeOrder.paymentStatus !== 'Paid' && selectedTable.activeOrder.payment !== 'Paid' && (
+                    <>
+                      <button
+                        onClick={async () => {
+                          const ord = selectedTable.activeOrder;
+                          const ordId = ord._id || ord.id || ord.orderId;
+                          if (!window.confirm(`Confirm Cash payment received for ${ord.orderId || ordId}?`)) return;
+                          try {
+                            await api.confirmWaiterPayment(ordId, { paymentMethod: 'Cash' });
+                            setSelectedTable(null);
+                            window.dispatchEvent(new Event('flavora_orders_updated'));
+                            window.dispatchEvent(new Event('flavora_tables_updated'));
+                          } catch (err) {
+                            alert(`Payment failed: ${err.message}`);
+                          }
+                        }}
+                        style={{ flex: 1, minWidth: '140px', backgroundColor: '#10B981', color: '#FFFFFF', border: 'none', padding: '0.65rem', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 900, cursor: 'pointer' }}
+                      >
+                        ✅ Cash Paid
+                      </button>
+                      <button
+                        onClick={async () => {
+                          const ord = selectedTable.activeOrder;
+                          const ordId = ord._id || ord.id || ord.orderId;
+                          if (!window.confirm(`Confirm UPI payment received for ${ord.orderId || ordId}?`)) return;
+                          try {
+                            await api.confirmWaiterPayment(ordId, { paymentMethod: 'UPI' });
+                            setSelectedTable(null);
+                            window.dispatchEvent(new Event('flavora_orders_updated'));
+                            window.dispatchEvent(new Event('flavora_tables_updated'));
+                          } catch (err) {
+                            alert(`Payment failed: ${err.message}`);
+                          }
+                        }}
+                        style={{ flex: 1, minWidth: '140px', backgroundColor: '#2563EB', color: '#FFFFFF', border: 'none', padding: '0.65rem', borderRadius: '10px', fontSize: '0.82rem', fontWeight: 900, cursor: 'pointer' }}
+                      >
+                        💳 UPI Paid
+                      </button>
+                    </>
                   )}
 
                   {getTableRealStatus(selectedTable) === 'Occupied' && (

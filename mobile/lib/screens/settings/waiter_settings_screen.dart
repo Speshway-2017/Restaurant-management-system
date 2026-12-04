@@ -1,13 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants/app_colors.dart';
-import '../../core/constants/api_constants.dart';
-import '../../core/network/api_client.dart';
 import '../../core/storage/storage_service.dart';
 import '../../core/utils/sound_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/user_avatar_widget.dart';
-import '../auth/login_screen.dart';
 
 class WaiterSettingsScreen extends StatefulWidget {
   const WaiterSettingsScreen({super.key});
@@ -26,11 +23,6 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
   
   String _selectedRingtone = 'Flavora Chime (Default)';
   String _clockFormat = '12-Hour (02:30 PM)';
-
-  // Diagnostic State
-  bool _isTestingPing = false;
-  String _pingResult = 'Connected (HTTP 200 OK â€¢ 24ms)';
-  bool _pingSuccess = true;
 
   @override
   void initState() {
@@ -119,7 +111,7 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
                       ScaffoldMessenger.of(context).hideCurrentSnackBar();
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text('ðŸ”Š Playing audio preview: $_selectedRingtone'),
+                          content: Text('Playing audio preview: $_selectedRingtone'),
                           duration: const Duration(seconds: 2),
                           backgroundColor: AppColors.darkGreen,
                         ),
@@ -166,41 +158,10 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
           ]),
           const SizedBox(height: 20),
 
-          // 4. SERVER & NETWORK DIAGNOSTICS
-          _buildSectionHeader('Server & Database Connectivity', Icons.dns_outlined),
+          // 4. STORAGE & CACHE
+          _buildSectionHeader('Storage & Cache', Icons.storage_outlined),
           const SizedBox(height: 8),
           _buildCardContainer([
-            ListTile(
-              leading: const Icon(Icons.cloud_done_outlined, color: AppColors.darkGreen),
-              title: const Text('Backend API Server', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
-              subtitle: Text(
-                '${ApiConstants.baseUrl}\nStatus: $_pingResult',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: _pingSuccess ? const Color(0xFF16A34A) : Colors.red,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              isThreeLine: true,
-              trailing: _isTestingPing
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2, color: AppColors.darkGreen),
-                    )
-                  : OutlinedButton(
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        side: const BorderSide(color: AppColors.darkGreen),
-                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                      ),
-                      onPressed: _testConnection,
-                      child: const Text('Test Ping', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppColors.darkGreen)),
-                    ),
-            ),
-            const Divider(height: 1, indent: 56),
             ListTile(
               leading: const Icon(Icons.cleaning_services_outlined, color: Colors.orange),
               title: const Text('Clear Local App Cache', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
@@ -211,8 +172,8 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
           ]),
           const SizedBox(height: 20),
 
-          // 5. SECURITY & ACCOUNT ACTION CARD
-          _buildSectionHeader('Security & Account Actions', Icons.security_outlined),
+          // 5. SECURITY CARD
+          _buildSectionHeader('Security', Icons.security_outlined),
           const SizedBox(height: 8),
           _buildCardContainer([
             SwitchListTile(
@@ -222,14 +183,6 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
               subtitle: const Text('Require authentication when returning to app', style: TextStyle(fontSize: 12)),
               value: _biometricUnlock,
               onChanged: (val) => setState(() => _biometricUnlock = val),
-            ),
-            const Divider(height: 1, indent: 56),
-            ListTile(
-              leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
-              title: const Text('Logout Waiter Account', style: TextStyle(fontWeight: FontWeight.bold, color: Colors.redAccent, fontSize: 14)),
-              subtitle: const Text('End active session and return to login screen', style: TextStyle(fontSize: 12)),
-              trailing: const Icon(Icons.chevron_right, color: Colors.redAccent, size: 20),
-              onTap: () => _confirmLogout(context, authProvider),
             ),
           ]),
           const SizedBox(height: 28),
@@ -253,7 +206,7 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Version 2.4.0 (Build 108) â€¢ ${user?.branch.isNotEmpty == true ? user!.branch : "Main Branch"}',
+                  'Version 2.4.0 (Build 108) • ${user?.branch.isNotEmpty == true ? user!.branch : "Main Branch"}',
                   style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                 ),
                 const SizedBox(height: 20),
@@ -304,27 +257,8 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'ROLE: ${(role ?? "WAITER").toUpperCase()} â€¢ ${branch != null && branch.isNotEmpty ? branch : "Main Branch"}',
+                  'ROLE: ${(role ?? "WAITER").toUpperCase()} • ${branch != null && branch.isNotEmpty ? branch : "Main Branch"}',
                   style: const TextStyle(fontSize: 11, color: Color(0xFFA7F3D0), fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withAlpha(30),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.wifi, size: 12, color: Color(0xFF4ADE80)),
-                      SizedBox(width: 4),
-                      Text(
-                        'Live MongoDB Sync Active',
-                        style: TextStyle(fontSize: 10, color: Colors.white, fontWeight: FontWeight.w500),
-                      ),
-                    ],
-                  ),
                 ),
               ],
             ),
@@ -381,7 +315,7 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
                   ScaffoldMessenger.of(context).hideCurrentSnackBar();
                   ScaffoldMessenger.of(context).showSnackBar(
                     SnackBar(
-                      content: Text('ðŸ”Š Playing tune preview: $t'),
+                      content: Text('Playing tune preview: $t'),
                       duration: const Duration(seconds: 2),
                       backgroundColor: AppColors.darkGreen,
                     ),
@@ -425,95 +359,12 @@ class _WaiterSettingsScreenState extends State<WaiterSettingsScreen> {
     );
   }
 
-  Future<void> _testConnection() async {
-    setState(() {
-      _isTestingPing = true;
-    });
-
-    final stopwatch = Stopwatch()..start();
-    try {
-      await ApiClient.get(ApiConstants.healthCheck);
-      stopwatch.stop();
-      if (mounted) {
-        setState(() {
-          _isTestingPing = false;
-          _pingSuccess = true;
-          _pingResult = 'Connected (HTTP 200 OK â€¢ ${stopwatch.elapsedMilliseconds}ms)';
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Backend API Online (${stopwatch.elapsedMilliseconds}ms)'),
-            backgroundColor: AppColors.darkGreen,
-          ),
-        );
-      }
-    } catch (_) {
-      stopwatch.stop();
-      if (mounted) {
-        setState(() {
-          _isTestingPing = false;
-          _pingSuccess = false;
-          _pingResult = 'Connection Failed (Server Offline)';
-        });
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to reach backend server'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
   void _clearCache() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('App cache cleared successfully! Floor tables refreshed.'),
         backgroundColor: AppColors.darkGreen,
       ),
-    );
-  }
-
-  void _confirmLogout(BuildContext context, AuthProvider authProvider) {
-    showDialog(
-      context: context,
-      builder: (ctx) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Row(
-            children: [
-              Icon(Icons.logout, color: Colors.redAccent),
-              SizedBox(width: 8),
-              Text('Logout Confirmation', style: TextStyle(fontWeight: FontWeight.bold)),
-            ],
-          ),
-          content: const Text('Are you sure you want to end your active waiter session? You will need to log back in with your credentials.'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Cancel', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.redAccent,
-                foregroundColor: Colors.white,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-              ),
-              onPressed: () async {
-                Navigator.pop(ctx); // Close dialog
-                await authProvider.logout();
-                if (context.mounted) {
-                  Navigator.of(context).pushAndRemoveUntil(
-                    MaterialPageRoute(builder: (_) => const LoginScreen()),
-                    (route) => false,
-                  );
-                }
-              },
-              child: const Text('Logout Now', style: TextStyle(fontWeight: FontWeight.bold)),
-            ),
-          ],
-        );
-      },
     );
   }
 }

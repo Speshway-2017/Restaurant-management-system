@@ -6,6 +6,8 @@ import {
   ArrowUpRight, ArrowDownRight, Layers, LayoutGrid, Check, Search, Calendar
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS, STAFF_SYNC_EVENTS } from '../../services/socket';
+import LiveFloorOverview from '../shared/LiveFloorOverview';
 
 export default function ManagerDashboardHome({ setActiveTab }) {
   const [selectedOrderModal, setSelectedOrderModal] = useState(null);
@@ -297,19 +299,26 @@ export default function ManagerDashboardHome({ setActiveTab }) {
           mergedOrdersList = dbOrders.map(ord => ({
             id: ord.orderId || ord._id,
             table: resolveTableLabel(ord),
-            zone: 'Main Dining',
+            zone: ord.zone || 'Main Dining',
             customer: ord.customer || ord.guestName || 'Guest Diner',
+            phone: ord.phone || '',
             items: Array.isArray(ord.items) ? ord.items.map(i => `${i.name || i.dishId} (x${i.quantity || i.qty || 1})`).join(', ') : (ord.items || 'Special Dish'),
+            rawItems: Array.isArray(ord.items) ? ord.items : [],
             total: `₹${ord.total !== undefined ? ord.total : (ord.totalAmount || 0)}`,
+            rawTotal: Number(ord.total !== undefined ? ord.total : (ord.totalAmount || 0)) || 0,
             status: ord.status || 'Placed',
+            paymentStatus: ord.paymentStatus || ord.payment || '',
+            createdAt: ord.createdAt,
             time: 'Just Now',
-            waiter: 'QR Self-Order'
+            waiter: ord.waiterName || ord.waiter || ord.takenBy || 'QR Self-Order',
+            waiterName: ord.waiterName || ord.waiter || ord.takenBy || ord.serverName || '',
+            chefName: ord.chefName || ord.chef || ord.preparedBy || ''
           }));
         }
 
         setActiveOrders(mergedOrdersList);
 
-        const activeOrdersOnly = mergedOrdersList.filter(o => o && o.status !== 'Completed' && o.status !== 'Cancelled' && o.status !== 'Paid');
+        const activeOrdersOnly = mergedOrdersList.filter(o => o && o.status !== 'Completed' && o.status !== 'Cancelled' && o.status !== 'Paid' && o.status !== 'Expired');
 
         const baseTables = (dbTables || []).map(dbT => {
           const cleanT = extractDigits(dbT.number || dbT.name);
@@ -383,10 +392,15 @@ export default function ManagerDashboardHome({ setActiveTab }) {
     window.addEventListener('flavora_tables_updated', syncDashboardData);
     window.addEventListener('flavora_cart_updated', syncDashboardData);
     window.addEventListener('storage', syncDashboardData);
-    const interval = setInterval(syncDashboardData, 3000);
+    const interval = setInterval(syncDashboardData, 10000);
+    const unsubSocket = subscribeSocketEvents(
+      [...ORDER_SYNC_EVENTS, ...TABLE_SYNC_EVENTS, 'payment_updated', 'payment_created'],
+      syncDashboardData
+    );
 
     return () => {
       clearInterval(interval);
+      unsubSocket();
       window.removeEventListener('flavora_tables_updated', syncDashboardData);
       window.removeEventListener('flavora_cart_updated', syncDashboardData);
       window.removeEventListener('storage', syncDashboardData);
@@ -419,9 +433,11 @@ export default function ManagerDashboardHome({ setActiveTab }) {
     fetchStaffLogs();
     window.addEventListener('flavora_staff_updated', fetchStaffLogs);
     window.addEventListener('storage', fetchStaffLogs);
-    const interval = setInterval(fetchStaffLogs, 5000);
+    const interval = setInterval(fetchStaffLogs, 15000);
+    const unsubStaff = subscribeSocketEvents(STAFF_SYNC_EVENTS, fetchStaffLogs);
     return () => {
       clearInterval(interval);
+      unsubStaff();
       window.removeEventListener('flavora_staff_updated', fetchStaffLogs);
       window.removeEventListener('storage', fetchStaffLogs);
     };
@@ -556,122 +572,12 @@ export default function ManagerDashboardHome({ setActiveTab }) {
             justifyContent: 'space-between'
           }}
         >
-          <div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.1rem', flexWrap: 'wrap', gap: '0.75rem' }}>
-              <div>
-                <h2 style={{ fontSize: '1.15rem', fontWeight: 900, color: '#1C130E', margin: 0, display: 'flex', alignItems: 'center', gap: '0.45rem', fontFamily: 'var(--font-heading)' }}>
-                  <LayoutGrid size={19} color="#7A1C1C" />
-                  <span>Live Dining Floor Layout Overview</span>
-                </h2>
-                <p style={{ fontSize: '0.78rem', color: '#64748B', margin: '0.2rem 0 0 0' }}>
-                  Real-time table statuses for Jubilee Hills Main Floor.
-                </p>
-              </div>
-
-              <button 
-                onClick={() => setActiveTab('manager-tables')}
-                style={{
-                  backgroundColor: '#1E4636',
-                  color: '#FFFFFF',
-                  border: 'none',
-                  padding: '0.35rem 0.85rem',
-                  borderRadius: '9999px',
-                  fontSize: '0.78rem',
-                  fontWeight: 800,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '0.4rem'
-                }}
-              >
-                <span>Manage All Tables</span>
-                <ChevronRight size={15} color="#F2C14E" />
-              </button>
-            </div>
-
-            {/* Table Cards 4 per row grid */}
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: '0.65rem' }}>
-              {tablesList.map((tbl) => {
-                const isOccupied = tbl.status === 'Occupied';
-                const isAvailable = tbl.status === 'Available';
-                const isCleaning = tbl.status === 'Cleaning';
-                const isReserved = tbl.status === 'Reserved';
-
-                let bg = '#F8FAFC';
-                let border = '#CBD5E1';
-                let text = '#475569';
-                let dot = '#94A3B8';
-
-                if (isOccupied) {
-                  bg = '#FEF2F2';
-                  border = '#FCA5A5';
-                  text = '#991B1B';
-                  dot = '#DC2626';
-                } else if (isAvailable) {
-                  bg = '#F0FDF4';
-                  border = '#86EFAC';
-                  text = '#166534';
-                  dot = '#16A34A';
-                } else if (isCleaning) {
-                  bg = '#FFF7ED';
-                  border = '#FFEDD5';
-                  text = '#C2410C';
-                  dot = '#EA580C';
-                } else if (isReserved) {
-                  bg = '#FEFCE8';
-                  border = '#FDE047';
-                  text = '#854D0E';
-                  dot = '#CA8A04';
-                }
-
-                return (
-                  <div 
-                    key={tbl.num}
-                    style={{
-                      backgroundColor: bg,
-                      border: `1.5px solid ${border}`,
-                      borderRadius: '12px',
-                      padding: '0.6rem 0.75rem',
-                      display: 'flex',
-                      flexDirection: 'column',
-                      justifyContent: 'space-between',
-                      transition: 'all 0.15s ease'
-                    }}
-                  >
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <span style={{ fontWeight: 900, fontSize: '0.84rem', color: text }}>{tbl.num}</span>
-                      <span style={{ fontSize: '0.7rem', fontWeight: 800, color: text, display: 'inline-flex', alignItems: 'center', gap: '0.25rem' }}>
-                        <span style={{ width: '7px', height: '7px', borderRadius: '50%', backgroundColor: dot }} />
-                        {tbl.status}
-                      </span>
-                    </div>
-
-                    {isOccupied ? (
-                      <div style={{ marginTop: '0.3rem', paddingTop: '0.3rem', borderTop: '1px dashed #FCA5A5' }}>
-                        <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#991B1B', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          👤 {tbl.customer && tbl.customer !== '-' ? tbl.customer : (tbl.guest && tbl.guest !== '-' ? tbl.guest : 'Guest Diner')}
-                        </div>
-                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '0.15rem', fontSize: '0.7rem', color: '#7F1D1D', fontWeight: 800 }}>
-                          <span>{tbl.orderId || 'ORD-ACTIVE'}</span>
-                          <span style={{ color: '#991B1B', fontWeight: 900 }}>{tbl.amount && tbl.amount !== '-' ? tbl.amount : ''}</span>
-                        </div>
-                      </div>
-                    ) : isReserved ? (
-                      <div style={{ marginTop: '0.3rem', paddingTop: '0.3rem', borderTop: '1px dashed #FDE047' }}>
-                        <div style={{ fontSize: '0.76rem', fontWeight: 800, color: '#854D0E', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                          👤 {tbl.customer && tbl.customer !== '-' ? tbl.customer : (tbl.guest && tbl.guest !== '-' ? tbl.guest : 'Reserved Guest')}
-                        </div>
-                      </div>
-                    ) : (
-                      <div style={{ fontSize: '0.72rem', color: '#64748B', marginTop: '0.25rem', fontWeight: 600 }}>
-                        {tbl.cap || 4} Seats • {tbl.zone || 'Main Dining'}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <LiveFloorOverview
+            tables={tablesList}
+            orders={activeOrders}
+            subtitle="Real-time table statuses for Jubilee Hills Main Floor."
+            onManageTables={() => setActiveTab('manager-tables')}
+          />
         </div>
 
         {/* RIGHT COLUMN: QUICK COMMAND LAUNCH TILES */}
@@ -802,19 +708,19 @@ export default function ManagerDashboardHome({ setActiveTab }) {
           </div>
         </div>
 
-        {/* Orders Table Container with Horizontal Scroll */}
+        {/* Orders Table Container */}
         <div style={{ width: '100%', overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: '850px', borderCollapse: 'separate', borderSpacing: '0', textAlign: 'left' }}>
+          <table style={{ width: '100%', borderCollapse: 'separate', borderSpacing: '0', textAlign: 'left' }}>
             <thead>
-              <tr style={{ backgroundColor: '#1C130E', color: '#FAF6EE', fontSize: '0.74rem', fontWeight: 800, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-                <th style={{ padding: '0.65rem 0.85rem', whiteSpace: 'nowrap' }}>ORDER ID</th>
-                <th style={{ padding: '0.65rem 0.85rem', whiteSpace: 'nowrap' }}>TABLE & ZONE</th>
-                <th style={{ padding: '0.65rem 0.85rem' }}>ITEMS ORDERED</th>
-                <th style={{ padding: '0.65rem 0.85rem', whiteSpace: 'nowrap' }}>CUSTOMER</th>
-                <th style={{ padding: '0.65rem 0.85rem', whiteSpace: 'nowrap' }}>TOTAL</th>
-                <th style={{ padding: '0.65rem 0.85rem', whiteSpace: 'nowrap' }}>STATUS</th>
-                <th style={{ padding: '0.65rem 0.85rem', whiteSpace: 'nowrap' }}>TIME</th>
-                <th style={{ padding: '0.65rem 0.85rem', textAlign: 'center', whiteSpace: 'nowrap' }}>TICKET</th>
+              <tr style={{ backgroundColor: '#1C130E', color: '#FAF6EE', fontSize: '0.7rem', fontWeight: 800, letterSpacing: '0.04em', textTransform: 'uppercase' }}>
+                <th style={{ padding: '0.55rem 0.55rem', whiteSpace: 'nowrap' }}>ORDER ID</th>
+                <th style={{ padding: '0.55rem 0.5rem', whiteSpace: 'nowrap' }}>TABLE & ZONE</th>
+                <th style={{ padding: '0.55rem 0.5rem' }}>ITEMS ORDERED</th>
+                <th style={{ padding: '0.55rem 0.5rem', whiteSpace: 'nowrap' }}>CUSTOMER</th>
+                <th style={{ padding: '0.55rem 0.5rem', whiteSpace: 'nowrap' }}>TOTAL</th>
+                <th style={{ padding: '0.55rem 0.5rem', whiteSpace: 'nowrap' }}>STATUS</th>
+                <th style={{ padding: '0.55rem 0.5rem', whiteSpace: 'nowrap' }}>TIME</th>
+                <th style={{ padding: '0.55rem 0.55rem', textAlign: 'center', whiteSpace: 'nowrap' }}>TICKET</th>
               </tr>
             </thead>
             <tbody>
@@ -831,8 +737,8 @@ export default function ManagerDashboardHome({ setActiveTab }) {
                   const isCompleted = ord.status === 'Completed';
                   const itemsStr = String(ord.items || '');
                   const itemsList = itemsStr ? itemsStr.split(',').map(i => i.trim()) : [];
-                  const visibleItems = itemsList.slice(0, 2);
-                  const remainingCount = itemsList.length - 2;
+                  const visibleItems = itemsList.slice(0, 1);
+                  const remainingCount = itemsList.length - 1;
 
                   return (
                     <tr 
@@ -844,13 +750,13 @@ export default function ManagerDashboardHome({ setActiveTab }) {
                       }}
                     >
                       {/* ORDER ID */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '0.5rem 0.55rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                         <span style={{ 
-                          fontSize: '0.82rem', 
+                          fontSize: '0.76rem', 
                           fontWeight: 900, 
                           color: '#1C130E',
                           backgroundColor: '#F5F0E8',
-                          padding: '0.2rem 0.55rem',
+                          padding: '0.18rem 0.45rem',
                           borderRadius: '6px',
                           border: '1px solid #EAE3D2',
                           fontFamily: 'monospace',
@@ -861,47 +767,53 @@ export default function ManagerDashboardHome({ setActiveTab }) {
                       </td>
 
                       {/* TABLE & ZONE */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
+                      <td style={{ padding: '0.5rem 0.5rem', verticalAlign: 'middle' }}>
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem' }}>
                           <span style={{ 
-                            fontSize: '0.78rem', 
+                            fontSize: '0.74rem', 
                             fontWeight: 800, 
                             color: '#92400E', 
                             backgroundColor: '#FFF5ED', 
-                            padding: '0.2rem 0.55rem', 
+                            padding: '0.15rem 0.45rem', 
                             borderRadius: '6px',
-                            border: '1px solid #FDE68A'
+                            border: '1px solid #FDE68A',
+                            width: 'fit-content',
+                            whiteSpace: 'nowrap'
                           }}>
                             🪑 {ord.table}
                           </span>
-                          <span style={{ fontSize: '0.72rem', fontWeight: 700, color: '#64748B' }}>
-                            ({ord.zone || 'Main Dining'})
+                          <span style={{ fontSize: '0.68rem', fontWeight: 700, color: '#64748B', whiteSpace: 'nowrap' }}>
+                            {ord.zone || 'Main Dining'}
                           </span>
                         </div>
                       </td>
 
-                      {/* ITEMS ORDERED (STRICT SINGLE LINE) */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', maxWidth: '360px' }}>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'nowrap', overflow: 'hidden' }}>
+                      {/* ITEMS ORDERED */}
+                      <td style={{ padding: '0.5rem 0.5rem', verticalAlign: 'middle', maxWidth: '210px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.28rem', flexWrap: 'wrap' }}>
                           {visibleItems.map((it, idx) => (
                             <span 
                               key={idx} 
                               style={{ 
                                 backgroundColor: '#FFFFFF', 
                                 color: '#2D231E', 
-                                padding: '0.15rem 0.45rem', 
+                                padding: '0.14rem 0.4rem', 
                                 borderRadius: '6px', 
-                                fontSize: '0.74rem', 
+                                fontSize: '0.72rem', 
                                 fontWeight: 700, 
                                 border: '1px solid #E8E2D5',
+                                maxWidth: '140px',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
                                 whiteSpace: 'nowrap'
                               }}
+                              title={it}
                             >
                               {it}
                             </span>
                           ))}
                           {remainingCount > 0 && (
-                            <span style={{ backgroundColor: '#F1F5F9', color: '#475569', border: '1px solid #CBD5E1', fontSize: '0.71rem', fontWeight: 800, padding: '0.15rem 0.45rem', borderRadius: '6px', whiteSpace: 'nowrap' }}>
+                            <span style={{ backgroundColor: '#F1F5F9', color: '#475569', border: '1px solid #CBD5E1', fontSize: '0.69rem', fontWeight: 800, padding: '0.14rem 0.4rem', borderRadius: '6px', whiteSpace: 'nowrap' }}>
                               +{remainingCount} more
                             </span>
                           )}
@@ -909,29 +821,29 @@ export default function ManagerDashboardHome({ setActiveTab }) {
                       </td>
 
                       {/* CUSTOMER */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                        <span style={{ fontSize: '0.84rem', fontWeight: 800, color: '#1C130E' }}>
+                      <td style={{ padding: '0.5rem 0.5rem', verticalAlign: 'middle', maxWidth: '125px' }}>
+                        <span style={{ fontSize: '0.8rem', fontWeight: 800, color: '#1C130E', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={ord.customer || 'Guest Diner'}>
                           {ord.customer || 'Guest Diner'}
                         </span>
                       </td>
 
                       {/* TOTAL */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
-                        <span style={{ fontSize: '0.92rem', fontWeight: 900, color: '#1C130E' }}>
+                      <td style={{ padding: '0.5rem 0.5rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                        <span style={{ fontSize: '0.84rem', fontWeight: 900, color: '#1C130E' }}>
                           {ord.total}
                         </span>
                       </td>
 
                       {/* STATUS */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '0.5rem 0.5rem', verticalAlign: 'middle', whiteSpace: 'nowrap' }}>
                         <span style={{
-                          padding: '0.2rem 0.55rem',
+                          padding: '0.18rem 0.48rem',
                           borderRadius: '9999px',
-                          fontSize: '0.73rem',
+                          fontSize: '0.7rem',
                           fontWeight: 800,
                           display: 'inline-flex',
                           alignItems: 'center',
-                          gap: '0.25rem',
+                          gap: '0.2rem',
                           backgroundColor: isCompleted ? '#ECFDF5' : ord.status === 'Preparing' ? '#FEFCE8' : ord.status === 'Ready' ? '#EFF6FF' : '#FFF7ED',
                           color: isCompleted ? '#047857' : ord.status === 'Preparing' ? '#A16207' : ord.status === 'Ready' ? '#1D4ED8' : '#C2410C',
                           border: `1px solid ${isCompleted ? '#A7F3D0' : ord.status === 'Preparing' ? '#FEF08A' : ord.status === 'Ready' ? '#BFDBFE' : '#FFEDD5'}`
@@ -942,25 +854,25 @@ export default function ManagerDashboardHome({ setActiveTab }) {
                       </td>
 
                       {/* TIME */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', whiteSpace: 'nowrap', fontSize: '0.76rem', color: '#64748B', fontWeight: 700 }}>
+                      <td style={{ padding: '0.5rem 0.5rem', verticalAlign: 'middle', whiteSpace: 'nowrap', fontSize: '0.73rem', color: '#64748B', fontWeight: 700 }}>
                         {ord.time}
                       </td>
 
                       {/* TICKET ACTION */}
-                      <td style={{ padding: '0.55rem 0.85rem', verticalAlign: 'middle', textAlign: 'center', whiteSpace: 'nowrap' }}>
+                      <td style={{ padding: '0.5rem 0.55rem', verticalAlign: 'middle', textAlign: 'center', whiteSpace: 'nowrap' }}>
                         <button 
                           onClick={() => setSelectedOrderModal(ord)}
                           style={{
                             backgroundColor: '#FAF6EE',
                             border: '1px solid #EAE3D2',
                             borderRadius: '8px',
-                            padding: '0.3rem 0.65rem',
+                            padding: '0.26rem 0.55rem',
                             cursor: 'pointer',
                             color: '#1E4636',
                             display: 'inline-flex',
                             alignItems: 'center',
-                            gap: '0.3rem',
-                            fontSize: '0.76rem',
+                            gap: '0.25rem',
+                            fontSize: '0.73rem',
                             fontWeight: 800
                           }}
                         >

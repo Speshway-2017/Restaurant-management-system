@@ -1,4 +1,6 @@
 const paymentService = require('../services/paymentService');
+const { recordAudit } = require('../utils/audit');
+const { emitDomainEvent } = require('../socket');
 
 const getSummary = async (req, res) => {
   try {
@@ -23,6 +25,13 @@ const updateRefundStatus = async (req, res) => {
     const { id } = req.params;
     const { action } = req.body;
     const updatedRefund = await paymentService.updateRefundStatus(id, action);
+    await recordAudit(req, {
+      action: 'REFUND_UPDATED',
+      resource: 'Refund',
+      resourceId: id,
+      details: { action }
+    });
+    emitDomainEvent('payment_updated', { refundId: id, action });
     res.json({ success: true, data: updatedRefund });
   } catch (error) {
     console.error('Error updating refund status:', error);
@@ -44,6 +53,7 @@ const updateGatewayConfig = async (req, res) => {
   try {
     const { gatewayId } = req.params;
     const updatedConfig = await paymentService.updateGatewayConfig(gatewayId, req.body);
+    emitDomainEvent('payment_updated', { gatewayId });
     res.json({ success: true, data: updatedConfig });
   } catch (error) {
     console.error('Error updating gateway config:', error);

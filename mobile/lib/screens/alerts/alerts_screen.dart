@@ -22,12 +22,6 @@ class AlertsScreen extends StatelessWidget {
           'Guest Table Alerts',
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 18),
         ),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
-            onPressed: () => ordersProvider.fetchOrders(),
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async => ordersProvider.fetchOrders(),
@@ -179,7 +173,7 @@ class AlertsScreen extends StatelessWidget {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Table ${call.tableNum} â€¢ ${call.reason}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                          Text('Table ${call.tableNum} • ${call.reason}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
                           const Text('Resolved', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF10B981))),
                         ],
                       ),

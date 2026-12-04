@@ -6,7 +6,7 @@ import {
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { groupTablesForFloorPlan, getSuitableAvailableTables } from '../../utils/floorPlanUtils';
-import { onSocketEvent } from '../../services/socket';
+import { onSocketEvent, subscribeSocketEvents, ORDER_SYNC_EVENTS, TABLE_SYNC_EVENTS } from '../../services/socket';
 
 export default function ReceptionistDashboardHome({ onNavigate }) {
   const [kpis, setKpis] = useState({
@@ -106,6 +106,10 @@ export default function ReceptionistDashboardHome({ onNavigate }) {
       const r = data.reservation || data;
       showToast(`🔔 New Table Booking! ${r.guestName} (${r.guests} guests) for ${r.date} at ${r.timeSlot}`);
     });
+    const unsubSync = subscribeSocketEvents(
+      [...ORDER_SYNC_EVENTS, ...TABLE_SYNC_EVENTS, 'waitlist_updated', 'payment_updated'],
+      fetchDashboardData
+    );
 
     const handleWindowResv = (e) => {
       fetchDashboardData();
@@ -118,6 +122,7 @@ export default function ReceptionistDashboardHome({ onNavigate }) {
     return () => {
       clearInterval(interval);
       if (typeof unsubResv === 'function') unsubResv();
+      unsubSync();
       window.removeEventListener('flavora_reservation_created', handleWindowResv);
     };
   }, []);

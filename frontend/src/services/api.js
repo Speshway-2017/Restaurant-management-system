@@ -13,13 +13,110 @@ const getApiBaseUrl = () => {
 
 const API_BASE = getApiBaseUrl();
 
+// Access token kept strictly in memory (never localStorage)
+let inMemoryAccessToken = '';
+
+export const setAuthToken = (token) => {
+  inMemoryAccessToken = token ? String(token) : '';
+  if (typeof window !== 'undefined' && inMemoryAccessToken) {
+    window.dispatchEvent(new Event('flavora_auth_token_updated'));
+  }
+};
+
+export const getAuthToken = () => inMemoryAccessToken;
+
+export const clearAuthToken = () => {
+  inMemoryAccessToken = '';
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event('flavora_auth_cleared'));
+  }
+};
+
+export const clearLocalSession = () => {
+  clearAuthToken();
+  if (typeof window === 'undefined') return;
+  try {
+    sessionStorage.removeItem('flavora_auth_token');
+    sessionStorage.removeItem('flavora_logged_in');
+    sessionStorage.removeItem('flavora_user_role');
+    sessionStorage.removeItem('flavora_user_data');
+    localStorage.removeItem('flavora_auth_token');
+    localStorage.removeItem('flavora_logged_in');
+    localStorage.removeItem('flavora_user_role');
+    localStorage.removeItem('flavora_user_data');
+    localStorage.removeItem('flavora_profile_manager');
+    localStorage.removeItem('flavora_profile_chef');
+    localStorage.removeItem('flavora_profile_receptionist');
+    localStorage.removeItem('flavora_profile_admin');
+    localStorage.setItem('flavora_active_page', 'home');
+  } catch (e) {}
+};
+
+export const performLogout = async ({ callApi = true, broadcast = true } = {}) => {
+  if (callApi) {
+    try {
+      await fetch(`${API_BASE}/auth/logout`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(inMemoryAccessToken ? { Authorization: `Bearer ${inMemoryAccessToken}` } : {})
+        }
+      });
+    } catch (e) {}
+  }
+  clearLocalSession();
+  if (broadcast && typeof window !== 'undefined') {
+    try {
+      localStorage.setItem('flavora_logout_sync', String(Date.now()));
+    } catch (e) {}
+  }
+};
+
+export const getQrImageUrl = (data, size = 360) => {
+  const base = API_BASE.startsWith('/') && typeof window !== 'undefined'
+    ? `${window.location.origin}${API_BASE}`
+    : API_BASE;
+  return `${base}/tables/qr-image?size=${size}&data=${encodeURIComponent(data || '')}`;
+};
+
+let refreshPromise = null;
+
+export const refreshAccessToken = async () => {
+  if (!refreshPromise) {
+    refreshPromise = fetch(`${API_BASE}/auth/refresh`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' }
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error('Refresh failed');
+        const json = await res.json();
+        const payload = json.data || json;
+        const newToken = payload?.token;
+        if (!newToken) throw new Error('No token returned');
+        setAuthToken(newToken);
+        return newToken;
+      })
+      .catch((err) => {
+        clearAuthToken();
+        throw err;
+      })
+      .finally(() => {
+        refreshPromise = null;
+      });
+  }
+  return refreshPromise;
+};
+
 const request = async (endpoint, options = {}) => {
+  const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = {
-    'Content-Type': 'application/json',
+    ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
     ...(options.headers || {})
   };
 
-  const token = sessionStorage.getItem('flavora_auth_token') || localStorage.getItem('flavora_auth_token');
+  const token = getAuthToken();
   if (token) {
     headers['Authorization'] = `Bearer ${token}`;
   }
@@ -27,8 +124,32 @@ const request = async (endpoint, options = {}) => {
   try {
     const response = await fetch(`${API_BASE}${endpoint}`, {
       ...options,
+      credentials: 'include',
       headers
     });
+
+    if (
+      response.status === 401 &&
+      !options._retried &&
+      !endpoint.includes('/auth/refresh') &&
+      !endpoint.includes('/auth/login')
+    ) {
+      try {
+        const freshToken = await refreshAccessToken();
+        return await request(endpoint, {
+          ...options,
+          _retried: true,
+          headers: {
+            ...(options.headers || {}),
+            Authorization: `Bearer ${freshToken}`
+          }
+        });
+      } catch (_) {
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new Event('flavora_session_expired'));
+        }
+      }
+    }
 
     let data;
     const contentType = response.headers.get('content-type');
@@ -43,7 +164,9 @@ const request = async (endpoint, options = {}) => {
     }
 
     if (!response.ok) {
-      throw new Error(data.message || 'API Request Failed');
+      const apiError = new Error(data.message || 'API Request Failed');
+      apiError.status = response.status;
+      throw apiError;
     }
     return data.data || data;
   } catch (error) {
@@ -54,10 +177,24 @@ const request = async (endpoint, options = {}) => {
 
 export const api = {
   // Auth API
-  login: (email, password) => request('/auth/login', {
-    method: 'POST',
-    body: JSON.stringify({ email, password })
-  }),
+  login: async (email, password, extra = {}) => {
+    const res = await request('/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, ...extra })
+    });
+    if (res && res.token) {
+      setAuthToken(res.token);
+    }
+    return res;
+  },
+  refreshSession: refreshAccessToken,
+  logout: async () => {
+    try {
+      await request('/auth/logout', { method: 'POST' });
+    } finally {
+      clearAuthToken();
+    }
+  },
   forgotPassword: (email) => request('/auth/forgot-password', {
     method: 'POST',
     body: JSON.stringify({ email })
@@ -83,7 +220,22 @@ export const api = {
   deleteMenuItem: (id) => request(`/menu/${id}`, { method: 'DELETE' }),
 
   // Orders API
-  getOrders: () => request('/orders'),
+  getOrders: (sessionToken) => request('/orders', sessionToken ? { headers: { 'X-Session-Token': sessionToken } } : {}),
+  createPaymentOrder: (orderId, sessionToken) => {
+    const cleanId = encodeURIComponent(String(orderId || '').replace(/^#/i, '').trim());
+    return request(`/orders/${cleanId}/create-payment-order`, {
+      method: 'POST',
+      ...(sessionToken ? { headers: { 'X-Session-Token': sessionToken } } : {})
+    });
+  },
+  verifyPayment: (orderId, payload, sessionToken) => {
+    const cleanId = encodeURIComponent(String(orderId || '').replace(/^#/i, '').trim());
+    return request(`/orders/${cleanId}/verify-payment`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+      ...(sessionToken ? { headers: { 'X-Session-Token': sessionToken } } : {})
+    });
+  },
   createOrder: (data) => request('/orders', { method: 'POST', body: JSON.stringify(data) }),
   updateOrderStatus: (id, status, extra = {}) => {
     const cleanId = encodeURIComponent(String(id || '').replace(/^#/i, '').trim());
@@ -175,7 +327,9 @@ export const api = {
 
   // Inventory API
   getInventory: () => request('/inventory'),
+  createInventory: (data) => request('/inventory', { method: 'POST', body: JSON.stringify(data) }),
   updateInventory: (id, data) => request(`/inventory/${id}`, { method: 'PUT', body: JSON.stringify(data) }),
+  deleteInventory: (id) => request(`/inventory/${id}`, { method: 'DELETE' }),
 
   // Coupons API
   getCoupons: () => request('/coupons'),
@@ -259,14 +413,27 @@ export const api = {
   getSettings: () => request('/settings'),
   updateSettings: (data) => request('/settings', { method: 'PUT', body: JSON.stringify(data) }),
 
-  // Upload API (Cloudinary)
-  uploadImage: (fileDataUrl, folder = 'flavora_resto') => request('/upload', {
-    method: 'POST',
-    body: JSON.stringify({ file: fileDataUrl, folder })
-  }),
+  // Upload API (Cloudinary multipart upload)
+  uploadImage: async (fileOrDataUrl) => {
+    const formData = new FormData();
+    if (fileOrDataUrl instanceof File || fileOrDataUrl instanceof Blob) {
+      formData.append('file', fileOrDataUrl);
+    } else if (typeof fileOrDataUrl === 'string' && fileOrDataUrl.startsWith('data:')) {
+      const resp = await fetch(fileOrDataUrl);
+      const blob = await resp.blob();
+      formData.append('file', blob, 'upload.png');
+    } else {
+      throw new Error('Only image File/Blob uploads are supported');
+    }
+    return request('/upload', {
+      method: 'POST',
+      body: formData
+    });
+  },
 
   // Table QR & Management API
   getTables: () => request('/tables'),
+  verifyTableQr: (tableNum, qrToken) => request(`/tables/verify-qr?table=${encodeURIComponent(tableNum || '')}&qrToken=${encodeURIComponent(qrToken || '')}`),
   generateTableQr: (tableNum, targetUrl) => request('/tables/generate-qr', {
     method: 'POST',
     body: JSON.stringify({ tableNum, targetUrl })
@@ -420,6 +587,18 @@ export const api = {
     const qStr = query.toString();
     return request(`/staff-attendance/history${qStr ? `?${qStr}` : ''}`);
   },
-  getMyStaffStatus: () => request('/staff-attendance/my-status')
+  getMyStaffStatus: () => request('/staff-attendance/my-status'),
+
+  // Account Deletion Request & Admin Approval API
+  requestAccountDeletion: (reason) => request('/account-deletion/request', {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  }),
+  getMyDeletionStatus: () => request('/account-deletion/my-status'),
+  getAccountDeletionRequests: () => request('/account-deletion'),
+  reviewAccountDeletionRequest: (id, action, adminNote = '') => request(`/account-deletion/${encodeURIComponent(id)}/review`, {
+    method: 'PATCH',
+    body: JSON.stringify({ action, adminNote })
+  })
 };
 

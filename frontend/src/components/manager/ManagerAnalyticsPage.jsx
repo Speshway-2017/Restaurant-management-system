@@ -6,6 +6,7 @@ import {
   Filter, RefreshCw, Table2, ChevronRight, XCircle, AlertCircle, ChefHat
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents, ORDER_SYNC_EVENTS, STAFF_SYNC_EVENTS } from '../../services/socket';
 
 export default function ManagerAnalyticsPage() {
   const [timeFilter, setTimeFilter] = useState('today'); // 'today', 'yesterday', 'week', 'month'
@@ -104,7 +105,9 @@ export default function ManagerAnalyticsPage() {
     window.addEventListener('flavora_orders_updated', handleOrderSync);
     window.addEventListener('flavora_staff_updated', handleOrderSync);
     window.addEventListener('storage', handleOrderSync);
+    const unsub = subscribeSocketEvents([...ORDER_SYNC_EVENTS, ...STAFF_SYNC_EVENTS, 'payment_updated'], handleOrderSync);
     return () => {
+      unsub();
       window.removeEventListener('flavora_orders_updated', handleOrderSync);
       window.removeEventListener('flavora_staff_updated', handleOrderSync);
       window.removeEventListener('storage', handleOrderSync);

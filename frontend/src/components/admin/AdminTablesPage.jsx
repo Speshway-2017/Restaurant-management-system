@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Table2, Plus, QrCode, Eye, EyeOff, CheckCircle2, Users, Clock, RefreshCw, Search, X, Printer, Check, Sparkles, Link2, UploadCloud, Image as ImageIcon, Edit, Trash2, Clipboard, MoreVertical } from 'lucide-react';
-import { api } from '../../services/api';
+import { api, getQrImageUrl } from '../../services/api';
 import { getTableMenuUrl } from '../../utils/qrUrlHelper';
 import { useRestaurantBranding } from '../../context/RestaurantBrandingContext';
 
@@ -203,15 +203,15 @@ export default function AdminTablesPage() {
   const getTableQrRedirectUrl = (tbl) => {
     if (!tbl) return getTableMenuUrl('T-01');
     if (tbl.customQrUrl && tbl.customQrUrl.trim() !== '') return tbl.customQrUrl;
-    return getTableMenuUrl(tbl.num || 'T-01');
+    return getTableMenuUrl(tbl.num || 'T-01', tbl.qrToken || '');
   };
 
   // Print Single Table Standee
   const handlePrintSingleQr = (tbl) => {
     const targetTable = tbl || selectedQrTable;
     if (!targetTable) return;
-    const targetLink = getTableMenuUrl(targetTable.num);
-    const qrSrc = targetTable.customQrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=400x400&ecc=H&data=${encodeURIComponent(targetLink)}`;
+    const targetLink = getTableMenuUrl(targetTable.num, targetTable.qrToken || '');
+    const qrSrc = targetTable.customQrUrl || getQrImageUrl(targetLink, 400);
 
     const restName = brandName || 'Flavora Kitchen';
     const printWindow = window.open('', '_blank', 'width=750,height=900');
@@ -388,8 +388,8 @@ export default function AdminTablesPage() {
     }
 
     const cardsHtml = tablesList.map(tbl => {
-      const targetLink = getTableMenuUrl(tbl.num);
-      const qrSrc = tbl.customQrUrl || `https://api.qrserver.com/v1/create-qr-code/?size=360x360&ecc=H&data=${encodeURIComponent(targetLink)}`;
+      const targetLink = getTableMenuUrl(tbl.num, tbl.qrToken || '');
+      const qrSrc = tbl.customQrUrl || getQrImageUrl(targetLink, 360);
       return `
         <div class="standee-wrapper">
           <div class="standee-card">
@@ -1208,7 +1208,7 @@ export default function AdminTablesPage() {
             <div style={{ padding: '1.5rem', textAlign: 'center' }}>
               <div style={{ display: 'inline-flex', backgroundColor: '#FFFFFF', padding: '1.25rem', borderRadius: '16px', border: '2px solid #1E4636', boxShadow: '0 10px 30px rgba(0,0,0,0.1)', marginBottom: '1.25rem', position: 'relative' }}>
                 <img
-                  src={`https://api.qrserver.com/v1/create-qr-code/?size=220x220&ecc=H&data=${encodeURIComponent(getTableQrRedirectUrl(selectedQrTable))}`}
+                  src={getQrImageUrl(getTableQrRedirectUrl(selectedQrTable), 220)}
                   alt={`QR Code for ${selectedQrTable.num}`}
                   style={{ width: '220px', height: '220px', display: 'block' }}
                 />

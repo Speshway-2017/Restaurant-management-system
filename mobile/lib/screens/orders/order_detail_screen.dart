@@ -77,7 +77,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('âš ï¸ All dishes in this order have already been served or cancelled.'),
+            content: Text('All dishes in this order have already been served or cancelled.'),
             backgroundColor: Colors.orange,
           ),
         );
@@ -114,7 +114,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'âš ï¸ Request Order / Item Cancellation',
+'Request Order / Item Cancellation',
                       style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Color(0xFF991B1B)),
                     ),
                   ),
@@ -238,10 +238,10 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                       ),
                                       child: Text(
                                         isServed
-                                            ? 'ðŸš« Served (Cannot cancel)'
+                                            ?'Served (Cannot cancel)'
                                             : (isReady
-                                                ? 'ðŸ”” Ready (Cannot cancel)'
-                                                : (isCancelled ? 'Cancelled' : 'â³ Pending (Can cancel)')),
+                                                ?'Ready (Cannot cancel)'
+                                                : (isCancelled ? 'Cancelled' : 'Pending (Can cancel)')),
                                         style: TextStyle(
                                           fontSize: 9,
                                           fontWeight: FontWeight.w900,
@@ -348,7 +348,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   if (success) {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       const SnackBar(
-                                        content: Text('âœ“ Cancellation request submitted successfully!'),
+                                        content: Text('Cancellation request submitted successfully!'),
                                         backgroundColor: AppColors.accentGreen,
                                       ),
                                     );
@@ -356,8 +356,8 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                     ScaffoldMessenger.of(context).showSnackBar(
                                       SnackBar(
                                           content: Text(
-                                            'âŒ ${provider.error ?? "Failed to submit cancellation request."}',
-                                                ),
+                                            provider.error ?? 'Failed to submit cancellation request.',
+                                          ),
                                                  backgroundColor: Colors.red,
                                       ),
                                     );
@@ -450,7 +450,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
               children: [
                 Text(
                   deliveredCount == totalItemsCount
-                      ? 'âœ“ All items delivered to table'
+                      ?'All items delivered to table'
                       : '${totalItemsCount - deliveredCount} item${(totalItemsCount - deliveredCount) > 1 ? 's' : ''} remaining',
                   style: TextStyle(
                     fontSize: 11,
@@ -460,12 +460,12 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                 ),
                 if (readyCount > 0)
                   Text(
-                    'ðŸ”” $readyCount Ready to Serve',
+'$readyCount Ready to Serve',
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF166534)),
                   )
                 else if (pendingCount > 0)
                   Text(
-                    'â³ $pendingCount Preparing',
+                    '$pendingCount Preparing',
                     style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFFD97706)),
                   ),
               ],
@@ -689,16 +689,16 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 if (item.isCancelled)
                                   const Text('CANCELLED', style: TextStyle(fontSize: 10, color: AppColors.cancelledText, fontWeight: FontWeight.bold))
                                 else if (isServed)
-                                  const Text('âœ… SERVED TO TABLE', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.bold))
+                                  const Text('SERVED TO TABLE', style: TextStyle(fontSize: 10, color: Color(0xFF64748B), fontWeight: FontWeight.bold))
                                 else if (isReady)
-                                  const Text('ðŸŸ¢ READY TO SERVE', style: TextStyle(fontSize: 10, color: Color(0xFF166534), fontWeight: FontWeight.bold))
+                                  const Text('READY TO SERVE', style: TextStyle(fontSize: 10, color: Color(0xFF166534), fontWeight: FontWeight.bold))
                                 else
-                                  const Text('â³ PREPARING IN KITCHEN', style: TextStyle(fontSize: 10, color: Color(0xFFD97706), fontWeight: FontWeight.w600)),
+                                  const Text('PREPARING IN KITCHEN', style: TextStyle(fontSize: 10, color: Color(0xFFD97706), fontWeight: FontWeight.w600)),
                               ],
                             ),
                           ),
                           Text(
-                            'â‚¹${(item.price * item.quantity).toStringAsFixed(0)}',
+                            '₹${(item.price * item.quantity).toStringAsFixed(0)}',
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 14,
@@ -765,7 +765,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 style: TextStyle(color: Color(0xFF475569), fontSize: 14, fontWeight: FontWeight.w700),
                               ),
                               Text(
-                                'â‚¹${originalTotal % 1 == 0 ? originalTotal.toStringAsFixed(0) : originalTotal.toStringAsFixed(2)}',
+                                '₹${originalTotal % 1 == 0 ? originalTotal.toStringAsFixed(0) : originalTotal.toStringAsFixed(2)}',
                                 style: const TextStyle(color: Color(0xFF334155), fontSize: 15, fontWeight: FontWeight.w800),
                               ),
                             ],
@@ -781,7 +781,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 style: const TextStyle(color: Color(0xFF475569), fontSize: 14, fontWeight: FontWeight.w700),
                               ),
                               Text(
-                                'â‚¹${(gstAmount / 2) % 1 == 0 ? (gstAmount / 2).toStringAsFixed(0) : (gstAmount / 2).toStringAsFixed(2)}',
+                                '₹${(gstAmount / 2) % 1 == 0 ? (gstAmount / 2).toStringAsFixed(0) : (gstAmount / 2).toStringAsFixed(2)}',
                                 style: const TextStyle(color: Color(0xFF475569), fontSize: 15, fontWeight: FontWeight.w800),
                               ),
                             ],
@@ -797,7 +797,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                 style: const TextStyle(color: Color(0xFF475569), fontSize: 14, fontWeight: FontWeight.w700),
                               ),
                               Text(
-                                'â‚¹${(gstAmount / 2) % 1 == 0 ? (gstAmount / 2).toStringAsFixed(0) : (gstAmount / 2).toStringAsFixed(2)}',
+                                '₹${(gstAmount / 2) % 1 == 0 ? (gstAmount / 2).toStringAsFixed(0) : (gstAmount / 2).toStringAsFixed(2)}',
                                 style: const TextStyle(color: Color(0xFF475569), fontSize: 15, fontWeight: FontWeight.w800),
                               ),
                             ],
@@ -819,7 +819,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   style: TextStyle(color: Color(0xFF0F2A1D), fontSize: 14, fontWeight: FontWeight.w900),
                                 ),
                                 Text(
-                                  'â‚¹${finalBill.toStringAsFixed(0)}',
+                                  '₹${finalBill.toStringAsFixed(0)}',
                                   style: const TextStyle(color: Color(0xFF0F2A1D), fontSize: 15, fontWeight: FontWeight.w900),
                                 ),
                               ],
@@ -837,7 +837,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   style: TextStyle(color: Color(0xFFEA580C), fontSize: 14, fontWeight: FontWeight.w800),
                                 ),
                                 Text(
-                                  '+â‚¹${tip.toStringAsFixed(0)}',
+                                  '+₹${tip.toStringAsFixed(0)}',
                                   style: const TextStyle(color: Color(0xFFEA580C), fontSize: 15, fontWeight: FontWeight.w900),
                                 ),
                               ],
@@ -858,7 +858,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   style: TextStyle(color: Color(0xFF15803D), fontSize: 16, fontWeight: FontWeight.w800),
                                 ),
                                 Text(
-                                  'â‚¹${customerPaid.toStringAsFixed(0)}',
+                                  '₹${customerPaid.toStringAsFixed(0)}',
                                   style: const TextStyle(
                                     color: Color(0xFF15803D),
                                     fontSize: 18,
@@ -935,7 +935,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                         Icon(Icons.check_circle, color: Color(0xFF166534), size: 16),
                                         SizedBox(width: 6),
                                         Text(
-                                          'âœ“ Payment Received',
+'Payment Received',
                                           style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFF166534), fontSize: 13),
                                         ),
                                       ],
@@ -965,7 +965,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                         Icon(Icons.warning_amber_rounded, color: Color(0xFFD97706), size: 16),
                                         SizedBox(width: 6),
                                         Text(
-                                          'âš  Waiter Confirmation:',
+'Waiter Confirmation:',
                                           style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFB45309), fontSize: 13),
                                         ),
                                       ],
@@ -999,7 +999,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   style: TextStyle(color: Color(0xFF64748B), fontSize: 13, fontWeight: FontWeight.w500),
                                 ),
                                 Text(
-                                  'â‚¹${restaurantRevenue.toStringAsFixed(0)}',
+                                  '₹${restaurantRevenue.toStringAsFixed(0)}',
                                   style: const TextStyle(color: Color(0xFF0F2A1D), fontSize: 13, fontWeight: FontWeight.w700),
                                 ),
                               ],
@@ -1013,7 +1013,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                                   style: TextStyle(color: Color(0xFF64748B), fontSize: 13, fontWeight: FontWeight.w500),
                                 ),
                                 Text(
-                                  'â‚¹${tip.toStringAsFixed(0)}',
+                                  '₹${tip.toStringAsFixed(0)}',
                                   style: const TextStyle(color: Color(0xFFEA580C), fontSize: 13, fontWeight: FontWeight.w700),
                                 ),
                               ],
@@ -1040,7 +1040,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     border: Border.all(color: const Color(0xFF86EFAC)),
                   ),
                   child: const Text(
-                    'âœ“ ORDER COMPLETED',
+'ORDER COMPLETED',
                     textAlign: TextAlign.center,
                     style: TextStyle(
                       fontSize: 14,
@@ -1091,7 +1091,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                     if (success && mounted) {
                       messenger.showSnackBar(
                         SnackBar(
-                          content: Text('âœ“ Bill Generated for Table ${currentOrd.table}! Waiting for customer payment.'),
+                          content: Text('Bill Generated for Table ${currentOrd.table}! Waiting for customer payment.'),
                           backgroundColor: AppColors.accentGreen,
                         ),
                       );
@@ -1142,7 +1142,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                               if (success && mounted) {
                                 messenger.showSnackBar(
                                   const SnackBar(
-                                    content: Text('âœ“ Selected ready dish(es) marked as Delivered to table!'),
+                                    content: Text('Selected ready dish(es) marked as Delivered to table!'),
                                     backgroundColor: AppColors.accentGreen,
                                   ),
                                 );
@@ -1201,7 +1201,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            'Payment received â€” waiter confirmation required',
+                            'Payment received — waiter confirmation required',
                             style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13, color: Color(0xFFB45309)),
                           ),
                         ),
@@ -1238,7 +1238,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                         Icon(Icons.check_circle, color: Color(0xFF166534), size: 20),
                         SizedBox(width: 8),
                         Text(
-                          'âœ“ Payment Received & Order Completed',
+'Payment Received & Order Completed',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF166534)),
                         ),
                       ],
@@ -1268,11 +1268,11 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text(
-                          'âœ“ Payment Received',
+'Payment Received',
                           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF166534)),
                         ),
                         Text(
-                          'â‚¹${currentOrd.totalAmount.toStringAsFixed(0)}',
+                          '₹${currentOrd.totalAmount.toStringAsFixed(0)}',
                           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF166534)),
                         ),
                       ],
@@ -1377,7 +1377,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
           ],
         ),
         content: Text(
-          'Payment of â‚¹$amountStr has been received.\n\nAre you sure you want to mark this order as completed?',
+          'Payment of ₹$amountStr has been received.\n\nAre you sure you want to mark this order as completed?',
           style: const TextStyle(fontSize: 14, color: Color(0xFF1E293B)),
         ),
         actions: [
@@ -1406,7 +1406,7 @@ class _OrderDetailScreenState extends State<OrderDetailScreen> {
       if (success) {
         messenger.showSnackBar(
           SnackBar(
-            content: Text('âœ“ Payment confirmed & Order #${ord.orderId} completed!'),
+            content: Text('Payment confirmed & Order #${ord.orderId} completed!'),
             backgroundColor: const Color(0xFF166534),
           ),
         );

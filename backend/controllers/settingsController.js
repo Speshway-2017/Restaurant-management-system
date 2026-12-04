@@ -1,5 +1,6 @@
 const Settings = require('../models/Settings');
 const { ensureCloudinaryUrl } = require('../utils/cloudinary');
+const { recordAudit } = require('../utils/audit');
 
 const getSettings = async (req, res) => {
   try {
@@ -24,16 +25,40 @@ const getSettings = async (req, res) => {
     const nameVal = obj.restaurantName || obj.brandName || obj.name || 'Flavora Kitchen';
     const logoVal = obj.logoUrl || obj.logo || obj.brandLogo || '/logo.png';
 
-    obj.restaurantName = nameVal;
-    obj.brandName = nameVal;
-    obj.name = nameVal;
-    obj.logoUrl = logoVal;
-    obj.logo = logoVal;
-    obj.brandLogo = logoVal;
-    obj.weekdayHours = obj.weekdayHours || '10:00 AM – 6:00 PM';
-    obj.weekendHours = obj.weekendHours || '11:00 AM – 12:00 AM';
+    // Explicit allowlist of public settings fields only
+    const publicSettings = {
+      restaurantName: nameVal,
+      brandName: nameVal,
+      name: nameVal,
+      logoUrl: logoVal,
+      logo: logoVal,
+      brandLogo: logoVal,
+      branchName: obj.branchName || 'Jubilee Hills (Main Branch)',
+      tagline: obj.tagline || 'Good food. Great moments.',
+      email: obj.email || '',
+      contactEmail: obj.contactEmail || '',
+      phone: obj.phone || '',
+      contactPhone: obj.contactPhone || '',
+      address: obj.address || '',
+      weekdayHours: obj.weekdayHours || '10:00 AM – 6:00 PM',
+      weekendHours: obj.weekendHours || '11:00 AM – 12:00 AM',
+      restaurantStatus: obj.restaurantStatus || 'open',
+      closedMessage: obj.closedMessage || '',
+      qrOrderingEnabled: obj.qrOrderingEnabled !== false,
+      gstRate: obj.gstRate || '5%',
+      defaultGstRate: obj.defaultGstRate || '5%',
+      invoiceFootnote: obj.invoiceFootnote || '',
+      upiId: obj.upiId || '',
+      paymentQr: obj.paymentQr || '',
+      upiQr: obj.upiQr || '',
+      announcementEnabled: obj.announcementEnabled !== false,
+      announcementBadge: obj.announcementBadge || '',
+      announcementMessage: obj.announcementMessage || '',
+      gallery: Array.isArray(obj.gallery) ? obj.gallery : [],
+      blogs: Array.isArray(obj.blogs) ? obj.blogs : []
+    };
 
-    res.json(obj);
+    res.json(publicSettings);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
@@ -115,6 +140,8 @@ const updateSettings = async (req, res) => {
     obj.logoUrl = finalLogo;
     obj.logo = finalLogo;
     obj.brandLogo = finalLogo;
+
+    await recordAudit(req, { action: 'SETTINGS_UPDATED', resource: 'Settings', resourceId: settings._id.toString() });
 
     res.json(obj);
   } catch (error) {

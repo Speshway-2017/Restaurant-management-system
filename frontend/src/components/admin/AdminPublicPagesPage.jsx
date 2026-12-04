@@ -228,7 +228,7 @@ export default function AdminPublicPagesPage({ setActivePage, setActiveTab }) {
 
   const [isDraggingLogo, setIsDraggingLogo] = useState(false);
 
-  const processLogoFile = (file) => {
+  const processLogoFile = async (file) => {
     if (!file || !file.type.startsWith('image/')) {
       showToast('⚠️ Please choose a valid image file.');
       return;
@@ -239,29 +239,17 @@ export default function AdminPublicPagesPage({ setActivePage, setActiveTab }) {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onloadend = async () => {
-      if (reader.result) {
-        const base64 = reader.result;
-        setBrandSettings(prev => ({ ...prev, logoUrl: base64, brandLogo: base64 }));
-        showToast('✓ New logo loaded! Uploading to server...');
-        
-        try {
-          const res = await api.uploadImage(base64, 'flavora_resto');
-          const uploadedUrl = (res && res.url) ? res.url : ((res && res.data && res.data.url) ? res.data.url : null);
-          if (uploadedUrl) {
-            setBrandSettings(prev => ({ ...prev, logoUrl: uploadedUrl, brandLogo: uploadedUrl }));
-            showToast('✓ Logo uploaded to server storage! Click Save & Broadcast to persist.');
-          } else {
-            showToast('✓ Logo preview updated. Click Save & Broadcast to persist.');
-          }
-        } catch (uploadErr) {
-          console.warn('Upload endpoint error, fallback to base64:', uploadErr);
-          showToast('✓ Logo preview updated. Click Save & Broadcast to persist.');
-        }
+    showToast('Uploading logo to Cloudinary...');
+    try {
+      const res = await api.uploadImage(file);
+      const uploadedUrl = (res && res.url) ? res.url : ((res && res.data && res.data.url) ? res.data.url : null);
+      if (uploadedUrl) {
+        setBrandSettings(prev => ({ ...prev, logoUrl: uploadedUrl, brandLogo: uploadedUrl }));
+        showToast('✓ Logo uploaded to Cloudinary! Click Save & Broadcast to persist.');
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (uploadErr) {
+      showToast(`⚠️ Logo upload failed: ${uploadErr.message}`);
+    }
   };
 
   const handleLogoFileUpload = (e) => {

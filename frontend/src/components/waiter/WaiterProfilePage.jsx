@@ -130,27 +130,27 @@ export default function WaiterProfilePage() {
     }
   };
 
-  const handleImageUpload = (e) => {
+  const handleImageUpload = async (e) => {
     const file = e.target.files && e.target.files[0];
     if (file) {
       if (file.size > 5 * 1024 * 1024) {
         alert('Please select an image smaller than 5MB.');
         return;
       }
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const base64Image = event.target.result;
-        const updatedProfile = { ...profile, avatarUrl: base64Image };
+      try {
+        const res = await api.uploadImage(file);
+        const uploadedUrl = res?.url;
+        if (!uploadedUrl) return;
+        const updatedProfile = { ...profile, avatarUrl: uploadedUrl };
         setProfile(updatedProfile);
-        try {
-          localStorage.setItem(`flavora_waiter_avatar_${accountKey}`, base64Image);
-          localStorage.setItem(`flavora_waiter_profile_${accountKey}`, JSON.stringify(updatedProfile));
-          window.dispatchEvent(new Event('flavora_waiter_profile_updated'));
-        } catch (err) {}
-        setSuccessMsg('Profile photo updated successfully!');
+        await api.updateMyProfile({ avatarUrl: uploadedUrl }).catch(() => {});
+        window.dispatchEvent(new Event('flavora_waiter_profile_updated'));
+        setSuccessMsg('Profile photo uploaded to Cloudinary!');
         setTimeout(() => setSuccessMsg(null), 3000);
-      };
-      reader.readAsDataURL(file);
+      } catch (err) {
+        setSuccessMsg(`Upload failed: ${err.message}`);
+        setTimeout(() => setSuccessMsg(null), 3000);
+      }
     }
   };
 

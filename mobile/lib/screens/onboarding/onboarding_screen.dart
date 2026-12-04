@@ -48,8 +48,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.dispose();
   }
 
-  Future<void> _finishOnboarding() async {
-    await OnboardingService.markOnboardingCompleted();
+  void _finishOnboarding() {
+    OnboardingService.markOnboardingCompleted();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
       MaterialPageRoute(builder: (_) => const LoginScreen()),

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:razorpay_flutter/razorpay_flutter.dart';
 import '../../models/order_model.dart';
 import '../../providers/orders_provider.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
 import '../../core/utils/guest_guard.dart';
 import '../../widgets/custom_button.dart';
 
@@ -19,6 +21,72 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
   String _selectedPaymentMethod = 'UPI'; // UPI, Card, Cash
   double _tipAmount = 0.0;
   bool _isProcessing = false;
+  late final Razorpay _razorpay;
+  String? _activeGatewayOrderId;
+  int? _activeGatewayAmount;
+
+  @override
+  void initState() {
+    super.initState();
+    _razorpay = Razorpay();
+    _razorpay.on(Razorpay.EVENT_PAYMENT_SUCCESS, _handleRazorpaySuccess);
+    _razorpay.on(Razorpay.EVENT_PAYMENT_ERROR, _handleRazorpayError);
+    _razorpay.on(Razorpay.EVENT_EXTERNAL_WALLET, _handleExternalWallet);
+  }
+
+  @override
+  void dispose() {
+    _razorpay.clear();
+    super.dispose();
+  }
+
+  Future<void> _handleRazorpaySuccess(PaymentSuccessResponse response) async {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    try {
+      await ApiClient.post('/orders/${widget.order.id}/verify-payment', body: {
+        'gatewayOrderId': response.orderId ?? _activeGatewayOrderId ?? '',
+        'gatewayPaymentId': response.paymentId ?? '',
+        'signature': response.signature ?? '',
+        if (_activeGatewayAmount != null) 'amount': _activeGatewayAmount,
+      });
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Payment verified for Table ${widget.order.table}!'),
+          backgroundColor: AppColors.accentGreen,
+        ),
+      );
+      navigator.pop();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text('Payment verification failed: $e. Order remains Pending.'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _handleRazorpayError(PaymentFailureResponse response) {
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Payment cancelled or failed (${response.message ?? 'Pending'}). Order remains Pending.'),
+        backgroundColor: Colors.orange.shade800,
+      ),
+    );
+  }
+
+  void _handleExternalWallet(ExternalWalletResponse response) {
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +123,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    Text('Order #${widget.order.orderId} â€¢ Customer: ${widget.order.customer}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
+                    Text('Order #${widget.order.orderId} • Customer: ${widget.order.customer}', style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
                     const Divider(height: 24),
 
                     // Items list
@@ -65,7 +133,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text('${i.quantity}x ${i.name}', style: const TextStyle(fontSize: 13.5)),
-                          Text('â‚¹${(i.price * i.quantity).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w500)),
+                          Text('₹${(i.price * i.quantity).toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w500)),
                         ],
                       ),
                     )),
@@ -75,7 +143,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Subtotal', style: TextStyle(color: AppColors.textSecondary)),
-                        Text('â‚¹${subtotal.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('₹${subtotal.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
                       ],
                     ),
                     if (discount > 0) ...[
@@ -84,7 +152,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           const Text('Discount / Offer', style: TextStyle(color: Colors.green)),
-                          Text('-â‚¹${discount.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
+                          Text('-₹${discount.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.green)),
                         ],
                       ),
                     ],
@@ -93,7 +161,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('GST ($gstPctStr%)', style: const TextStyle(color: AppColors.textSecondary)),
-                        Text('â‚¹${gst.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        Text('₹${gst.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.bold)),
                       ],
                     ),
                     const Divider(height: 20),
@@ -101,7 +169,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         const Text('Grand Total', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        Text('â‚¹${totalPayable.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: AppColors.darkGreen)),
+                        Text('₹${totalPayable.toStringAsFixed(0)}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 18, color: AppColors.darkGreen)),
                       ],
                     ),
                   ],
@@ -126,7 +194,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                         side: BorderSide(color: isSel ? AppColors.darkGreen : AppColors.border),
                       ),
                       onPressed: () => setState(() => _tipAmount = tipVal.toDouble()),
-                      child: Text(tipVal == 0 ? 'No Tip' : 'â‚¹$tipVal'),
+                      child: Text(tipVal == 0 ? 'No Tip' : '₹$tipVal'),
                     ),
                   ),
                 );
@@ -164,7 +232,7 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
             SizedBox(
               width: double.infinity,
               child: CustomButton(
-                text: 'Confirm â‚¹${grandTotalWithTip.toStringAsFixed(0)} Payment Received',
+                text: 'Confirm ₹${grandTotalWithTip.toStringAsFixed(0)} Payment Received',
                 icon: Icons.check_circle,
                 isLoading: _isProcessing,
                 backgroundColor: AppColors.accentGreen,
@@ -173,24 +241,61 @@ class _BillingPaymentScreenState extends State<BillingPaymentScreen> {
                   final messenger = ScaffoldMessenger.of(context);
                   final navigator = Navigator.of(context);
                   setState(() => _isProcessing = true);
-                  final provider = Provider.of<OrdersProvider>(context, listen: false);
-                  final success = await provider.completePayment(
-                    widget.order.id,
-                    widget.order.table,
-                    _selectedPaymentMethod,
-                    grandTotalWithTip,
-                    _tipAmount,
-                  );
-                  setState(() => _isProcessing = false);
 
-                  if (success && mounted) {
+                  if (_selectedPaymentMethod == 'Cash') {
+                    final provider = Provider.of<OrdersProvider>(context, listen: false);
+                    final success = await provider.completePayment(
+                      widget.order.id,
+                      widget.order.table,
+                      _selectedPaymentMethod,
+                      grandTotalWithTip,
+                      _tipAmount,
+                    );
+                    if (!mounted) return;
+                    setState(() => _isProcessing = false);
+                    if (success) {
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text('Cash payment of ₹${grandTotalWithTip.toStringAsFixed(0)} confirmed! Table ${widget.order.table} marked CLEANING.'),
+                          backgroundColor: AppColors.accentGreen,
+                        ),
+                      );
+                      navigator.pop();
+                    }
+                    return;
+                  }
+
+                  try {
+                    final pgOrder = await ApiClient.post('/orders/${widget.order.id}/create-payment-order');
+                    final gatewayOrderId = pgOrder['gatewayOrderId']?.toString() ?? '';
+                    final amount = pgOrder['amount'] is int
+                        ? pgOrder['amount'] as int
+                        : int.tryParse(pgOrder['amount']?.toString() ?? '') ?? 0;
+
+                    if (gatewayOrderId.isEmpty || amount <= 0) {
+                      throw Exception('Unable to create gateway payment order');
+                    }
+                    _activeGatewayOrderId = gatewayOrderId;
+                    _activeGatewayAmount = amount;
+
+                    const rzpKey = String.fromEnvironment('RAZORPAY_KEY_ID');
+                    _razorpay.open({
+                      'key': rzpKey,
+                      'amount': amount,
+                      'order_id': gatewayOrderId,
+                      'name': 'Flavora Kitchen',
+                      'description': 'Order #${widget.order.orderId}',
+                      'currency': 'INR',
+                    });
+                  } catch (e) {
+                    if (!mounted) return;
+                    setState(() => _isProcessing = false);
                     messenger.showSnackBar(
                       SnackBar(
-                        content: Text('âœ“ Payment of â‚¹${grandTotalWithTip.toStringAsFixed(0)} confirmed! Table ${widget.order.table} marked CLEANING.'),
-                        backgroundColor: AppColors.accentGreen,
+                        content: Text('Payment init failed: $e. Order remains Pending.'),
+                        backgroundColor: Colors.red,
                       ),
                     );
-                    navigator.pop();
                   }
                 },
               ),

@@ -4,7 +4,7 @@ import {
   Phone, Utensils, ChefHat, LayoutGrid, BarChart3, Building2, Mail,
   ShieldCheck, PieChart, Headset, CheckCircle2, X, Table2, UtensilsCrossed, Sparkles, Leaf, AlertCircle
 } from 'lucide-react';
-import { api } from '../services/api';
+import { api, setAuthToken } from '../services/api';
 import AnimatedInput from '../components/AnimatedInput';
 import { useRestaurantBranding } from '../context/RestaurantBrandingContext';
 
@@ -160,14 +160,13 @@ export default function LoginPage({ setActivePage }) {
         localStorage.removeItem('flavora_profile_receptionist');
         localStorage.removeItem('flavora_profile_admin');
 
-        // Save session credentials for the exact newly authenticated user
-        sessionStorage.setItem('flavora_auth_token', token);
+        // Keep access token strictly in memory; store non-sensitive UI metadata only
+        setAuthToken(token);
         sessionStorage.setItem('flavora_logged_in', 'true');
         sessionStorage.setItem('flavora_user_role', normRole);
         sessionStorage.setItem('flavora_user_data', JSON.stringify(userObj));
 
         if (rememberMe) {
-          localStorage.setItem('flavora_auth_token', token);
           localStorage.setItem('flavora_logged_in', 'true');
           localStorage.setItem('flavora_user_role', normRole);
           localStorage.setItem('flavora_user_data', JSON.stringify(userObj));
@@ -200,12 +199,27 @@ export default function LoginPage({ setActivePage }) {
         localStorage.removeItem('flavora_user_data');
 
         const rawMsg = (err && err.message) ? String(err.message) : '';
-        if (rawMsg.includes('403') || rawMsg.toLowerCase().includes('permission')) {
+        const lowerMsg = rawMsg.toLowerCase();
+        const status = err && typeof err.status === 'number' ? err.status : null;
+        if (status === 429 || lowerMsg.includes('429') || lowerMsg.includes('too many requests') || lowerMsg.includes('too many authentication attempts') || lowerMsg.includes('try again later')) {
+          setErrorMessage(rawMsg.includes('Too many') ? rawMsg : 'Too many requests. Please wait a moment and try again.');
+        } else if (lowerMsg.includes('blocked') || lowerMsg.includes('suspended') || lowerMsg.includes('access denied')) {
+          setErrorMessage(rawMsg);
+        } else if (status === 403 || rawMsg.includes('403') || lowerMsg.includes('permission')) {
           setErrorMessage('You do not have permission to access this dashboard.');
-        } else if (rawMsg.toLowerCase().includes('failed to fetch') || rawMsg.toLowerCase().includes('network')) {
+        } else if (lowerMsg.includes('cors')) {
+          setErrorMessage('Connection blocked by backend CORS policy. Please restart the backend server.');
+        } else if (lowerMsg.includes('failed to fetch') || lowerMsg.includes('network')) {
           setErrorMessage('Unable to connect to the server. Please try again.');
-        } else {
+        } else if (
+          status === 401 ||
+          lowerMsg.includes('invalid email') ||
+          lowerMsg.includes('invalid password') ||
+          lowerMsg.includes('invalid credentials')
+        ) {
           setErrorMessage('Invalid email or password.');
+        } else {
+          setErrorMessage(rawMsg || 'Unable to sign in right now. Please try again.');
         }
       })
       .finally(() => {
@@ -284,7 +298,7 @@ export default function LoginPage({ setActivePage }) {
           </div>
 
           {/* D. FOOTER SUBTEXT */}
-          <div style={{ color: '#0F172A', fontSize: '0.8rem', fontWeight: 700, letterSpacing: '0.02em', textShadow: '0 1px 4px rgba(255, 255, 255, 0.95)' }}>
+          <div style={{ color: 'rgba(226, 232, 240, 0.85)', fontSize: '0.82rem', fontWeight: 500, letterSpacing: '0.02em' }}>
             © 2026 {brandName}. Powering Pan-India Restaurants.
           </div>
 

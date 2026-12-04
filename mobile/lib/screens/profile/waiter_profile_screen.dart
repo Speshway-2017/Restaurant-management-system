@@ -2,15 +2,49 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../core/constants/api_constants.dart';
 import '../../core/constants/app_colors.dart';
+import '../../core/network/api_client.dart';
 import '../../core/utils/device_image_picker.dart';
 import '../../core/utils/guest_guard.dart';
 import '../../widgets/user_avatar_widget.dart';
 import '../auth/login_screen.dart';
 import '../settings/waiter_settings_screen.dart';
+import 'request_account_deletion_screen.dart';
 
-class WaiterProfileScreen extends StatelessWidget {
+class WaiterProfileScreen extends StatefulWidget {
   const WaiterProfileScreen({super.key});
+
+  @override
+  State<WaiterProfileScreen> createState() => _WaiterProfileScreenState();
+}
+
+class _WaiterProfileScreenState extends State<WaiterProfileScreen> {
+  String? _deletionStatus;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDeletionStatus();
+    Future.microtask(() {
+      if (!mounted) return;
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      if (!authProvider.isGuestMode) {
+        authProvider.fetchAttendanceStatus();
+      }
+    });
+  }
+
+  Future<void> _loadDeletionStatus() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.isGuestMode) return;
+    try {
+      final res = await ApiClient.get(ApiConstants.accountDeletionMyStatus);
+      if (res is Map && res['status'] != null && mounted) {
+        setState(() => _deletionStatus = res['status'].toString());
+      }
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,284 +71,333 @@ class WaiterProfileScreen extends StatelessWidget {
     final deptStr = dept.isNotEmpty ? dept : 'Floor Operations';
     final shiftStr = shift.isNotEmpty ? shift : 'General Shift';
     final statusStr = isGuest ? 'Limited Access' : (status.isNotEmpty ? status : 'Active');
-    final attendanceStr = isGuest ? 'Disabled in Guest' : (isCheckedIn ? 'Present' : 'Checked Out');
     final attendanceColor = isGuest ? Colors.amber.shade800 : (isCheckedIn ? const Color(0xFF10B981) : const Color(0xFFEF4444));
-    final hoursStr = isGuest ? 'N/A' : (user?.calculatedShiftHours ?? _calculateShiftHours(shiftStr, user?.hoursLogged));
-    final tablesStr = assigned.isNotEmpty ? assigned.join(', ') : 'All Floor Tables (Read-Only)';
+    final hoursStr = isGuest ? 'N/A' : authProvider.liveHoursLogged;
+    final tablesStr = assigned.isNotEmpty ? assigned.join(', ') : 'No tables assigned';
 
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text('My Profile'),
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        title: const Text(
+          'Profile',
+          style: TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF0F172A),
+          ),
+        ),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.edit_outlined),
-            tooltip: 'Edit Profile Details',
-            onPressed: () {
-              if (GuestGuard.checkGuestRestriction(context, action: 'edit profile details')) return;
-              _showEditProfileModal(context, authProvider);
-            },
-          ),
-          PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert),
-            tooltip: 'Shift Actions Dropdown',
-            onSelected: (val) async {
-              if (val == 'checkin') {
-                if (GuestGuard.checkGuestRestriction(context, action: 'check in to shift')) return;
-                final success = await authProvider.checkIn();
-                if (context.mounted && success) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('âœ“ Checked In for Shift successfully'), backgroundColor: AppColors.darkGreen),
-                  );
-                }
-              } else if (val == 'checkout') {
-                if (GuestGuard.checkGuestRestriction(context, action: 'check out of shift')) return;
-                final success = await authProvider.checkOut();
-                if (context.mounted && success) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('âœ“ Checked Out of Shift successfully'), backgroundColor: Colors.amber),
-                  );
-                }
-              } else if (val == 'settings') {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => const WaiterSettingsScreen()));
-              } else if (val == 'exit_guest') {
-                authProvider.exitGuestMode();
-                Navigator.of(context).pushAndRemoveUntil(
-                  MaterialPageRoute(builder: (_) => const LoginScreen()),
-                  (route) => false,
-                );
-              }
-            },
-            itemBuilder: (ctx) {
-              if (isGuest) {
-                return [
-                  const PopupMenuItem(
-                    value: 'exit_guest',
-                    child: Row(
-                      children: [
-                        Icon(Icons.logout_rounded, color: Color(0xFF0F4D3A), size: 20),
-                        SizedBox(width: 10),
-                        Text(
-                          'Exit Guest Mode & Sign In',
-                          style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF0F4D3A)),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const PopupMenuItem(
-                    value: 'settings',
-                    child: Row(
-                      children: [
-                        Icon(Icons.settings_outlined, size: 20, color: AppColors.textPrimary),
-                        SizedBox(width: 10),
-                        Text('App Settings'),
-                      ],
-                    ),
-                  ),
-                ];
-              }
-
-              final isCheckedIn = user?.isCheckedIn ?? true;
-              return [
-                PopupMenuItem(
-                  value: isCheckedIn ? 'checkout' : 'checkin',
-                  child: Row(
-                    children: [
-                      Icon(
-                        isCheckedIn ? Icons.timer_off_outlined : Icons.timer_outlined,
-                        color: isCheckedIn ? Colors.amber.shade900 : AppColors.darkGreen,
-                        size: 20,
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        isCheckedIn ? 'Check Out of Shift' : 'Check In to Shift',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: isCheckedIn ? Colors.amber.shade900 : AppColors.darkGreen,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const PopupMenuItem(
-                  value: 'settings',
-                  child: Row(
-                    children: [
-                      Icon(Icons.settings_outlined, size: 20, color: AppColors.textPrimary),
-                      SizedBox(width: 10),
-                      Text('App Settings'),
-                    ],
-                  ),
-                ),
-              ];
-            },
-          ),
+          if (!isGuest)
+            IconButton(
+              icon: const Icon(Icons.edit_outlined, size: 20, color: Color(0xFF334155)),
+              tooltip: 'Edit Profile',
+              onPressed: () => _showEditProfileModal(context, authProvider),
+            ),
+          const SizedBox(width: 4),
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // User Header Card
-            Card(
-              elevation: 2,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-              child: Padding(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  children: [
-                    // Interactive Avatar with Camera Badge
-                    GestureDetector(
-                      onTap: () {
-                        if (GuestGuard.checkGuestRestriction(context, action: 'upload profile photo')) return;
-                        _pickAndUploadPhoto(context, authProvider);
-                      },
-                      child: Stack(
-                        alignment: Alignment.bottomRight,
-                        children: [
-                          UserAvatarWidget(
-                            avatarUrl: user?.avatarUrl,
-                            name: nameStr,
-                            radius: 44,
-                            border: Border.all(color: AppColors.darkGreen, width: 2.5),
+            // Clean Horizontal Identity Card
+            Container(
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  GestureDetector(
+                    onTap: () {
+                      if (GuestGuard.checkGuestRestriction(context, action: 'upload profile photo')) return;
+                      _pickAndUploadPhoto(context, authProvider);
+                    },
+                    child: Stack(
+                      alignment: Alignment.bottomRight,
+                      children: [
+                        UserAvatarWidget(
+                          avatarUrl: user?.avatarUrl,
+                          name: nameStr,
+                          radius: 34,
+                          border: Border.all(color: const Color(0xFFE2E8F0), width: 2),
+                        ),
+                        if (!isGuest)
+                          Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: AppColors.darkGreen,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: Colors.white, width: 1.5),
+                            ),
+                            child: const Icon(Icons.camera_alt, size: 12, color: Colors.white),
                           ),
-                          if (!isGuest)
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          nameStr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: Color(0xFF0F172A),
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          emailStr,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 13, color: Color(0xFF64748B)),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
                             Container(
-                              padding: const EdgeInsets.all(6),
-                              decoration: const BoxDecoration(
-                                color: AppColors.darkGreen,
-                                shape: BoxShape.circle,
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF1F5F9),
+                                borderRadius: BorderRadius.circular(6),
                               ),
-                              child: const Icon(
-                                Icons.camera_alt,
-                                size: 16,
-                                color: Colors.white,
+                              child: Text(
+                                empIdStr,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: Color(0xFF475569),
+                                ),
                               ),
                             ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      nameStr,
-                      style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      emailStr,
-                      style: const TextStyle(fontSize: 14, color: AppColors.textSecondary),
-                    ),
-                    const SizedBox(height: 12),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // Emp ID Pill
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE2E8F0),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            'EMP ID: $empIdStr',
-                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Color(0xFF334155)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        // Role Pill
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                          decoration: BoxDecoration(
-                            color: isGuest ? const Color(0xFFFFF0C7) : AppColors.lightGreen,
-                            borderRadius: BorderRadius.circular(20),
-                            border: Border.all(color: isGuest ? const Color(0xFFFFE38E) : AppColors.availableBorder),
-                          ),
-                          child: Text(
-                            'ROLE: $roleStr',
-                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: isGuest ? const Color(0xFFB45309) : AppColors.accentGreen),
-                          ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: isGuest ? const Color(0xFFFEF3C7) : const Color(0xFFECFDF5),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                roleStr,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: isGuest ? const Color(0xFFB45309) : AppColors.darkGreen,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            // Minimal 3-Metric Shift Summary Strip
+            Container(
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _buildStatusStat(
+                      'Status',
+                      statusStr,
+                      Icons.verified_user_outlined,
+                      isGuest ? const Color(0xFFB45309) : const Color(0xFF059669),
+                    ),
+                  ),
+                  Container(width: 1, height: 34, color: const Color(0xFFE2E8F0)),
+                  Expanded(
+                    child: _buildStatusStat(
+                      'Duty',
+                      isGuest ? 'Guest' : (isCheckedIn ? 'On Shift' : 'Off Shift'),
+                      isCheckedIn ? Icons.check_circle_outline : Icons.pause_circle_outline,
+                      attendanceColor,
+                    ),
+                  ),
+                  Container(width: 1, height: 34, color: const Color(0xFFE2E8F0)),
+                  Expanded(
+                    child: _buildStatusStat(
+                      'Logged Today',
+                      hoursStr,
+                      Icons.access_time,
+                      const Color(0xFF0F172A),
+                    ),
+                  ),
+                ],
               ),
             ),
             const SizedBox(height: 16),
 
-            // Duty & Shift Information Card
-            Card(
-              elevation: 1.5,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
-                      children: [
-                        Icon(Icons.badge_outlined, color: AppColors.darkGreen, size: 20),
-                        SizedBox(width: 8),
-                        Text(
-                          'Duty & Shift Status',
-                          style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: AppColors.textPrimary),
-                        ),
-                      ],
-                    ),
-                    const Divider(height: 20),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        _buildStatusStat('Account Status', statusStr, Icons.verified_user, isGuest ? Colors.amber.shade900 : Colors.green),
-                        _buildStatusStat('Attendance', attendanceStr, isGuest ? Icons.lock_clock_outlined : (isCheckedIn ? Icons.check_circle_outline : Icons.highlight_off_rounded), attendanceColor),
-                        _buildStatusStat('Hours Logged', hoursStr, Icons.access_time_rounded, Colors.orange),
-                      ],
-                    ),
-                  ],
+            // Clean Work Details List
+            const Padding(
+              padding: EdgeInsets.only(left: 4, bottom: 8),
+              child: Text(
+                'WORK DETAILS',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  color: Color(0xFF64748B),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
-
-            // Profile Details Card
-            Card(
-              elevation: 1.5,
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            Material(
+              color: Colors.white,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
               child: Column(
                 children: [
                   _buildProfileTile(
                     Icons.phone_outlined,
-                    'Contact Number',
+                    'Phone',
                     phoneStr,
                     onTap: () {
                       if (GuestGuard.checkGuestRestriction(context, action: 'edit contact number')) return;
                       _showEditProfileModal(context, authProvider);
                     },
                   ),
-                  const Divider(height: 1),
-                  _buildProfileTile(Icons.storefront_outlined, 'Branch / Restaurant', branchStr),
-                  const Divider(height: 1),
+                  const Divider(height: 1, indent: 52, color: Color(0xFFF1F5F9)),
+                  _buildProfileTile(Icons.storefront_outlined, 'Branch', branchStr),
+                  const Divider(height: 1, indent: 52, color: Color(0xFFF1F5F9)),
                   _buildProfileTile(Icons.corporate_fare_outlined, 'Department', deptStr),
-                  const Divider(height: 1),
-                  _buildProfileTile(Icons.schedule_outlined, 'Scheduled Shift', shiftStr),
-                  const Divider(height: 1),
-                  _buildProfileTile(Icons.table_restaurant_outlined, 'Assigned Floor Section', tablesStr),
+                  const Divider(height: 1, indent: 52, color: Color(0xFFF1F5F9)),
+                  _buildProfileTile(Icons.schedule_outlined, 'Shift', shiftStr),
+                  const Divider(height: 1, indent: 52, color: Color(0xFFF1F5F9)),
+                  _buildProfileTile(Icons.table_restaurant_outlined, 'Assigned Tables', tablesStr),
                 ],
               ),
             ),
-            const SizedBox(height: 24),
+            const SizedBox(height: 12),
 
-            // Exit Guest Mode or Logout Waiter Account Button
+            // App Settings Card
+            Material(
+              color: Colors.white,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: const BorderSide(color: Color(0xFFE2E8F0)),
+              ),
+              child: ListTile(
+                leading: const Icon(Icons.settings_outlined, color: Color(0xFF334155), size: 21),
+                title: const Text(
+                  'App Settings',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFF0F172A)),
+                ),
+                subtitle: const Text(
+                  'Notifications, ringtones, and cache',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+                trailing: const Icon(Icons.chevron_right_rounded, color: Color(0xFF94A3B8)),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(builder: (_) => const WaiterSettingsScreen()),
+                  );
+                },
+              ),
+            ),
+            if (!isGuest) ...[
+              const SizedBox(height: 12),
+              Material(
+                color: Colors.white,
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: const BorderSide(color: Color(0xFFE2E8F0)),
+                ),
+                child: ListTile(
+                  leading: const Icon(Icons.delete_outline_rounded, color: Color(0xFFDC2626), size: 21),
+                  title: const Text(
+                    'Request Account Deletion',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Color(0xFFDC2626)),
+                  ),
+                  subtitle: Text(
+                    _deletionStatus == 'PENDING'
+                        ? 'Pending Admin approval'
+                        : (_deletionStatus == 'REJECTED'
+                            ? 'Previous request rejected • Tap to submit again'
+                            : 'Submit a deletion request with reason for Admin approval'),
+                    style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                  ),
+                  trailing: _deletionStatus == 'PENDING'
+                      ? Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFEF3C7),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'Pending',
+                            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFB45309)),
+                          ),
+                        )
+                      : const Icon(Icons.chevron_right_rounded, color: Color(0xFFDC2626)),
+                  onTap: () async {
+                    if (_deletionStatus == 'PENDING') {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Your deletion request is already pending Admin approval.'),
+                          backgroundColor: Color(0xFFD97706),
+                        ),
+                      );
+                      return;
+                    }
+                    final messenger = ScaffoldMessenger.of(context);
+                    final submitted = await Navigator.push<bool>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const RequestAccountDeletionScreen(),
+                      ),
+                    );
+                    if (submitted == true && mounted) {
+                      setState(() => _deletionStatus = 'PENDING');
+                      messenger.showSnackBar(
+                        const SnackBar(
+                          content: Text('Deletion request submitted for Admin approval.'),
+                          backgroundColor: AppColors.darkGreen,
+                        ),
+                      );
+                    }
+                  },
+                ),
+              ),
+            ],
+            const SizedBox(height: 20),
+
+            // Clean Sign Out Action
             if (isGuest)
               SizedBox(
-                width: double.infinity,
-                height: 52,
+                height: 48,
                 child: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF0F4D3A),
                     foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: () {
                     authProvider.exitGuestMode();
@@ -323,24 +406,19 @@ class WaiterProfileScreen extends StatelessWidget {
                       (route) => false,
                     );
                   },
-                  icon: const Icon(Icons.logout_rounded),
-                  label: const Text(
-                    'Exit Guest Mode & Sign In',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
-                  ),
+                  icon: const Icon(Icons.login_rounded, size: 18),
+                  label: const Text('Exit Guest Mode & Sign In', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 ),
               )
             else
               SizedBox(
-                width: double.infinity,
-                height: 52,
+                height: 48,
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(
-                    foregroundColor: const Color(0xFFEF4444),
-                    side: const BorderSide(color: Color(0xFFFCA5A5), width: 1.5),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(16),
-                    ),
+                    backgroundColor: Colors.white,
+                    foregroundColor: const Color(0xFFDC2626),
+                    side: const BorderSide(color: Color(0xFFFECACA)),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                   ),
                   onPressed: () async {
                     await authProvider.logout();
@@ -351,14 +429,10 @@ class WaiterProfileScreen extends StatelessWidget {
                       );
                     }
                   },
-                  icon: const Icon(Icons.logout_rounded, color: Color(0xFFEF4444)),
-                  label: const Text(
-                    'Logout Account',
-                    style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Color(0xFFEF4444)),
-                  ),
+                  icon: const Icon(Icons.logout_rounded, size: 18, color: Color(0xFFDC2626)),
+                  label: const Text('Sign Out', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
                 ),
               ),
-            const SizedBox(height: 28),
           ],
         ),
       ),
@@ -367,61 +441,23 @@ class WaiterProfileScreen extends StatelessWidget {
 
   Widget _buildStatusStat(String label, String value, IconData icon, Color color) {
     return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(icon, color: color, size: 20),
+        Icon(icon, color: color, size: 18),
         const SizedBox(height: 4),
         Text(
           value,
-          style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: color),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Color(0xFF0F172A)),
         ),
+        const SizedBox(height: 1),
         Text(
           label,
-          style: const TextStyle(fontSize: 10, color: AppColors.textSecondary, fontWeight: FontWeight.w500),
+          style: const TextStyle(fontSize: 11, color: Color(0xFF64748B), fontWeight: FontWeight.w500),
         ),
       ],
     );
-  }
-
-  String _calculateShiftHours(String shiftStr, String? fallbackHours) {
-    if (shiftStr.trim().isEmpty) {
-      return (fallbackHours != null && fallbackHours.isNotEmpty) ? fallbackHours : '9h 00m';
-    }
-
-    final regExp = RegExp(r'(\d{1,2}):(\d{2})\s*(AM|PM)', caseSensitive: false);
-    final matches = regExp.allMatches(shiftStr).toList();
-    if (matches.length >= 2) {
-      try {
-        final m1 = matches[0];
-        final m2 = matches[1];
-
-        int h1 = int.parse(m1.group(1)!);
-        int min1 = int.parse(m1.group(2)!);
-        String p1 = m1.group(3)!.toUpperCase();
-
-        int h2 = int.parse(m2.group(1)!);
-        int min2 = int.parse(m2.group(2)!);
-        String p2 = m2.group(3)!.toUpperCase();
-
-        if (p1 == 'PM' && h1 < 12) h1 += 12;
-        if (p1 == 'AM' && h1 == 12) h1 = 0;
-        if (p2 == 'PM' && h2 < 12) h2 += 12;
-        if (p2 == 'AM' && h2 == 12) h2 = 0;
-
-        int totalMin1 = h1 * 60 + min1;
-        int totalMin2 = h2 * 60 + min2;
-
-        if (totalMin2 < totalMin1) {
-          totalMin2 += 24 * 60;
-        }
-
-        int diff = totalMin2 - totalMin1;
-        int hours = diff ~/ 60;
-        int minutes = diff % 60;
-
-        return '${hours}h ${minutes.toString().padLeft(2, '0')}m';
-      } catch (_) {}
-    }
-    return (fallbackHours != null && fallbackHours.isNotEmpty) ? fallbackHours : '9h 00m';
   }
 
   Widget _buildProfileTile(IconData icon, String title, String subtitle, {VoidCallback? onTap}) {
@@ -559,7 +595,7 @@ class WaiterProfileScreen extends StatelessWidget {
                                         SnackBar(
                                           content: Text(
                                             success
-                                                ? 'Profile updated! Changes synced to MongoDB.'
+                                                ? 'Profile updated successfully!'
                                                 : (authProvider.errorMessage ?? 'Error updating profile'),
                                           ),
                                           backgroundColor: success ? AppColors.darkGreen : Colors.red,
@@ -622,7 +658,7 @@ class WaiterProfileScreen extends StatelessWidget {
           SnackBar(
             content: Text(
               success
-                  ? 'âœ“ Profile photo updated successfully!'
+                  ?'Profile photo updated successfully!'
                   : (authProvider.errorMessage ?? 'Error saving profile photo'),
             ),
             backgroundColor: success ? AppColors.darkGreen : Colors.red,

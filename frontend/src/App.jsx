@@ -4,7 +4,7 @@ import Footer from './components/Footer';
 import DemoModal from './components/DemoModal';
 import BookTableModal from './components/BookTableModal';
 import { useRestaurantBranding } from './context/RestaurantBrandingContext';
-import { api } from './services/api';
+import { api, getAuthToken, refreshAccessToken, clearLocalSession } from './services/api';
 
 import HomePage from './pages/HomePage';
 import AboutUsPage from './pages/AboutUsPage';
@@ -27,10 +27,10 @@ import WaiterLayout from './components/waiter/WaiterLayout';
 import ReceptionistLayout from './components/receptionist/ReceptionistLayout';
 
 const getAuthState = () => {
-  const token = sessionStorage.getItem('flavora_auth_token') || localStorage.getItem('flavora_auth_token');
+  const token = getAuthToken();
   const loggedInFlag = sessionStorage.getItem('flavora_logged_in') === 'true' || localStorage.getItem('flavora_logged_in') === 'true';
   const role = (sessionStorage.getItem('flavora_user_role') || localStorage.getItem('flavora_user_role') || '').toLowerCase().trim();
-  const isAuthenticated = Boolean(loggedInFlag && token && role);
+  const isAuthenticated = Boolean(loggedInFlag && role);
   return { isAuthenticated, token, role };
 };
 
@@ -114,9 +114,17 @@ const getPageFromPath = (pathname, search) => {
   return 'home';
 };
 
+const PROTECTED_PAGES = ['admin', 'manager', 'chef', 'waiter', 'receptionist'];
+
 export default function App() {
   const [activePage, setActivePageState] = useState(() => {
     return getPageFromPath(window.location.pathname, window.location.search);
+  });
+
+  const [sessionReady, setSessionReady] = useState(() => {
+    const initialPage = getPageFromPath(window.location.pathname, window.location.search);
+    if (!PROTECTED_PAGES.includes(initialPage)) return true;
+    return Boolean(getAuthToken());
   });
 
   const [demoModalOpen, setDemoModalOpen] = useState(false);
@@ -128,12 +136,37 @@ export default function App() {
     return () => window.removeEventListener('flavora_open_book_table', handleOpenBookTable);
   }, []);
 
-  // Validate existing auth session/token with backend on app startup/refresh
+  // Validate and silently restore existing auth session via httpOnly refresh cookie + /auth/me
   useEffect(() => {
-    const { isAuthenticated, token } = getAuthState();
-    if (isAuthenticated && token) {
-      api.getMe()
-        .then((res) => {
+    const handleForceLogout = () => {
+      clearLocalSession();
+      setSessionReady(true);
+      setActivePageState((prevPage) => {
+        if (PROTECTED_PAGES.includes(prevPage)) {
+          window.history.pushState({}, '', '/login');
+          return 'login';
+        }
+        return prevPage || 'home';
+      });
+    };
+
+    const handleStorageSync = (e) => {
+      if (e.key === 'flavora_logout_sync') {
+        handleForceLogout();
+      }
+    };
+
+    window.addEventListener('flavora_session_expired', handleForceLogout);
+    window.addEventListener('storage', handleStorageSync);
+
+    const { isAuthenticated } = getAuthState();
+    if (isAuthenticated) {
+      (async () => {
+        try {
+          if (!getAuthToken()) {
+            await refreshAccessToken();
+          }
+          const res = await api.getMe();
           const userObj = res.user || res;
           const role = userObj.role || res.role;
           if (userObj && role) {
@@ -148,33 +181,40 @@ export default function App() {
                 }
               } catch (e) { }
             }
+            sessionStorage.setItem('flavora_logged_in', 'true');
             sessionStorage.setItem('flavora_user_role', normRole);
             sessionStorage.setItem('flavora_user_data', JSON.stringify(merged));
-            if (localStorage.getItem('flavora_auth_token')) {
-              localStorage.setItem('flavora_user_role', normRole);
-              localStorage.setItem('flavora_user_data', JSON.stringify(merged));
-            }
             window.dispatchEvent(new CustomEvent('flavora_auth_synced', { detail: merged }));
+
+            // Ensure activePage matches the authenticated user's actual role
+            setActivePageState((prevPage) => {
+              if (!PROTECTED_PAGES.includes(prevPage)) return prevPage;
+              const authorized = getAuthorizedDashboardPage(prevPage);
+              if (authorized !== prevPage) {
+                const targetUrl =
+                  authorized === 'receptionist' ? '/receptionist/desktop' :
+                  authorized === 'admin' ? '/admin/dashboard' :
+                  authorized === 'manager' ? '/manager/dashboard' :
+                  authorized === 'chef' ? '/chef/dashboard' :
+                  authorized === 'waiter' ? '/waiter/dashboard' : '/login';
+                window.history.replaceState({}, '', targetUrl);
+              }
+              return authorized;
+            });
           }
-        })
-        .catch(() => {
-          sessionStorage.clear();
-          localStorage.removeItem('flavora_auth_token');
-          localStorage.removeItem('flavora_logged_in');
-          localStorage.removeItem('flavora_user_role');
-          localStorage.removeItem('flavora_user_data');
-          
-          // Only redirect to login page if currently on a protected staff dashboard
-          setActivePageState((prevPage) => {
-            const protectedPages = ['admin', 'manager', 'chef', 'waiter', 'receptionist'];
-            if (protectedPages.includes(prevPage)) {
-              window.history.pushState({}, '', '/login');
-              return 'login';
-            }
-            return prevPage || 'home';
-          });
-        });
+          setSessionReady(true);
+        } catch (_) {
+          handleForceLogout();
+        }
+      })();
+    } else {
+      setSessionReady(true);
     }
+
+    return () => {
+      window.removeEventListener('flavora_session_expired', handleForceLogout);
+      window.removeEventListener('storage', handleStorageSync);
+    };
   }, []);
 
   const setActivePage = (newPage) => {
@@ -250,6 +290,13 @@ export default function App() {
   }, []);
 
   const renderCurrentPage = () => {
+    if (PROTECTED_PAGES.includes(activePage) && !sessionReady) {
+      return (
+        <div style={{ minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0f172a', color: '#e2e8f0', fontSize: '0.95rem', fontWeight: 600 }}>
+          Restoring secure session...
+        </div>
+      );
+    }
     switch (activePage) {
       case 'home':
         return <HomePage setActivePage={setActivePage} onOpenDemoModal={() => setDemoModalOpen(true)} />;

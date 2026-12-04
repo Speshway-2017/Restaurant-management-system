@@ -95,8 +95,8 @@ class _LoginScreenState extends State<LoginScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        backgroundColor: const Color(0xFFFFF8EF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: Colors.white,
         title: const Row(
           children: [
             Icon(Icons.description_outlined, color: Color(0xFF0F4D3A)),
@@ -117,7 +117,11 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               Text(
                 'Flavora Kitchen - RMS Terms of Service',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F4D3A)),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: Color(0xFF0F4D3A),
+                ),
               ),
               SizedBox(height: 8),
               Text(
@@ -126,7 +130,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 '3. Order Accuracy: Staff must verify order details, table assignments, and customer requests accurately before sending orders to the kitchen or generating bills.\n\n'
                 '4. Real-Time System Integrity: Unauthorized manipulation of order statuses, prices, or table availability is strictly prohibited.\n\n'
                 '5. Policy Updates: Flavora Kitchen reserves the right to update these terms at any time to ensure security and operational excellence.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF374151), height: 1.4),
+                style: TextStyle(fontSize: 13, color: Color(0xFF374151), height: 1.45),
               ),
             ],
           ),
@@ -135,10 +139,13 @@ class _LoginScreenState extends State<LoginScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0F4D3A),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('I Understand', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'I Understand',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -149,8 +156,8 @@ class _LoginScreenState extends State<LoginScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        backgroundColor: const Color(0xFFFFF8EF),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        backgroundColor: Colors.white,
         title: const Row(
           children: [
             Icon(Icons.privacy_tip_outlined, color: Color(0xFF0F4D3A)),
@@ -171,7 +178,11 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               Text(
                 'Flavora Kitchen - Data Privacy Notice',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14, color: Color(0xFF0F4D3A)),
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                  color: Color(0xFF0F4D3A),
+                ),
               ),
               SizedBox(height: 8),
               Text(
@@ -179,7 +190,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 '2. Purpose of Processing: Information collected is strictly used for order processing, table status management, kitchen display routing, and staff attendance tracking.\n\n'
                 '3. Data Protection: All sensitive information is encrypted in transit and stored securely in compliance with system standards.\n\n'
                 '4. Third-Party Sharing: Operational data is kept private within Flavora Kitchen systems and is never sold or shared with external third parties.',
-                style: TextStyle(fontSize: 13, color: Color(0xFF374151), height: 1.4),
+                style: TextStyle(fontSize: 13, color: Color(0xFF374151), height: 1.45),
               ),
             ],
           ),
@@ -188,10 +199,13 @@ class _LoginScreenState extends State<LoginScreen> {
           ElevatedButton(
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF0F4D3A),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
             ),
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Close', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            child: const Text(
+              'Close',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+            ),
           ),
         ],
       ),
@@ -217,434 +231,345 @@ class _LoginScreenState extends State<LoginScreen> {
       backgroundColor: const Color(0xFFFDF8EE),
       body: Stack(
         children: [
-          // 1. Full-Screen Background Image (Shared directly with Splash Screen)
-          Positioned.fill(
-            child: Image.asset(
-              'assets/images/splash_screen.jpg',
-              fit: BoxFit.cover,
-              width: double.infinity,
-              height: double.infinity,
-              alignment: Alignment.center,
-              errorBuilder: (ctx, err, stack) {
-                return Container(
-                  color: const Color(0xFFFDF8EE),
-                  child: CustomPaint(
-                    painter: LoginBackgroundPainter(),
-                  ),
-                );
-              },
+          const Positioned.fill(
+            child: CustomPaint(
+              painter: LoginBackgroundPainter(),
             ),
           ),
-
-          // 2. Subtle Dark Vignette Overlay for image depth and contrast
-          Positioned.fill(
-            child: Container(
-              color: Colors.black.withValues(alpha: 0.15),
-            ),
-          ),
-
-          // 3. Foreground Content with Floating Warm Cream Card Container
           SafeArea(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SingleChildScrollView(
-                  keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                  physics: const BouncingScrollPhysics(),
-                  child: ConstrainedBox(
-                    constraints: BoxConstraints(
-                      minHeight: constraints.maxHeight,
-                    ),
-                    child: IntrinsicHeight(
-                      child: Center(
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 440),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 20,
-                              vertical: 24,
+            child: Center(
+              child: SingleChildScrollView(
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 350),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      // Clean Brand Header
+                      Container(
+                        width: 96,
+                        height: 96,
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color: const Color(0xFFE7DCCF),
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: const Color(0xFF0F4D3A).withValues(alpha: 0.08),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
                             ),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                const SizedBox(height: 12),
-
-                                // Warm Cream Floating Card Container (Matches Splash Screen Visual Language)
-                                Container(
-                                  decoration: BoxDecoration(
-                                    color: const Color(0xFFFFF8EF),
-                                    borderRadius: BorderRadius.circular(28),
-                                    border: Border.all(
-                                      color: const Color(0xFFE7DCCF),
-                                      width: 1.5,
-                                    ),
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: Colors.black.withValues(alpha: 0.22),
-                                        blurRadius: 30,
-                                        offset: const Offset(0, 12),
-                                      ),
-                                    ],
-                                  ),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 24,
-                                    vertical: 26,
-                                  ),
-                                  child: Form(
-                                    key: _formKey,
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.center,
-                                      children: [
-                                        // Flavora Logo Emblem Container (Matches Splash Logo Container)
-                                        Container(
-                                          width: 90,
-                                          height: 90,
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: const Color(0xFFFFFDF8),
-                                            borderRadius: BorderRadius.circular(22),
-                                            border: Border.all(
-                                              color: const Color(0xFFE7DCCF),
-                                              width: 1,
-                                            ),
-                                            boxShadow: [
-                                              BoxShadow(
-                                                color: const Color(0xFF0F4D3A)
-                                                    .withValues(alpha: 0.08),
-                                                blurRadius: 12,
-                                                offset: const Offset(0, 4),
-                                              ),
-                                            ],
-                                          ),
-                                          child: Image.asset(
-                                            'assets/images/logo.png',
-                                            fit: BoxFit.contain,
-                                            errorBuilder: (ctx, err, stack) {
-                                              return const Icon(
-                                                Icons.restaurant_outlined,
-                                                size: 40,
-                                                color: Color(0xFF0F4D3A),
-                                              );
-                                            },
-                                          ),
-                                        ),
-                                        const SizedBox(height: 12),
-
-                                        // Brand Header Text
-                                        RichText(
-                                          textAlign: TextAlign.center,
-                                          text: const TextSpan(
-                                            children: [
-                                              TextSpan(
-                                                text: 'Flavora ',
-                                                style: TextStyle(
-                                                  fontSize: 26,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontStyle: FontStyle.italic,
-                                                  color: Color(0xFFF36F0A),
-                                                  letterSpacing: -0.5,
-                                                ),
-                                              ),
-                                              TextSpan(
-                                                text: 'Kitchen',
-                                                style: TextStyle(
-                                                  fontSize: 26,
-                                                  fontWeight: FontWeight.bold,
-                                                  fontStyle: FontStyle.italic,
-                                                  color: Color(0xFF0F4D3A),
-                                                  letterSpacing: -0.5,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 4),
-
-                                        // Tagline matching Splash Screen
-                                        const Text(
-                                          'GOOD FOOD. GREAT MOMENTS.',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w900,
-                                            color: Color(0xFFD97706),
-                                            letterSpacing: 2.2,
-                                          ),
-                                          textAlign: TextAlign.center,
-                                        ),
-                                        const SizedBox(height: 16),
-
-                                        // Header Title & Subtitle
-                                        const Text(
-                                          'Welcome Back!',
-                                          style: TextStyle(
-                                            fontSize: 28,
-                                            fontWeight: FontWeight.bold,
-                                            color: Color(0xFF0F4D3A),
-                                            letterSpacing: -0.5,
-                                          ),
-                                          textAlign: TextAlign.center,
-                                        ),
-                                        const SizedBox(height: 4),
-                                        const Text(
-                                          'Sign in to continue to your RMS account',
-                                          style: TextStyle(
-                                            fontSize: 13.5,
-                                            color: Color(0xFF6B7280),
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                          textAlign: TextAlign.center,
-                                        ),
-                                        const SizedBox(height: 24),
-
-                                        // Email Field Label & Input
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: _buildLabel('Email Address'),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        _buildTextField(
-                                          controller: _emailController,
-                                          hint: 'Enter email address',
-                                          icon: Icons.mail_outline_rounded,
-                                          keyboardType: TextInputType.emailAddress,
-                                          validator: (val) {
-                                            if (val == null || val.trim().isEmpty) {
-                                              return 'Please enter email address';
-                                            }
-                                            return null;
-                                          },
-                                        ),
-                                        const SizedBox(height: 16),
-
-                                        // Password Field Label & Input
-                                        Align(
-                                          alignment: Alignment.centerLeft,
-                                          child: _buildLabel('Password'),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        _buildTextField(
-                                          controller: _passwordController,
-                                          hint: 'Enter your password',
-                                          icon: Icons.lock_outline_rounded,
-                                          obscureText: _obscurePassword,
-                                          suffixIcon: IconButton(
-                                            icon: Icon(
-                                              _obscurePassword
-                                                  ? Icons.visibility_outlined
-                                                  : Icons.visibility_off_outlined,
-                                              color: const Color(0xFF6B7280),
-                                              size: 20,
-                                            ),
-                                            onPressed: () {
-                                              setState(() {
-                                                _obscurePassword = !_obscurePassword;
-                                              });
-                                            },
-                                          ),
-                                          validator: (val) {
-                                            if (val == null || val.trim().isEmpty) {
-                                              return 'Please enter password';
-                                            }
-                                            return null;
-                                          },
-                                        ),
-                                        const SizedBox(height: 14),
-
-                                        // Remember Me & Forgot Password Row
-                                        Row(
-                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                                          children: [
-                                            Row(
-                                              mainAxisSize: MainAxisSize.min,
-                                              children: [
-                                                SizedBox(
-                                                  width: 20,
-                                                  height: 20,
-                                                  child: Checkbox(
-                                                    value: _rememberMe,
-                                                    activeColor: const Color(0xFF0F4D3A),
-                                                    shape: RoundedRectangleBorder(
-                                                      borderRadius: BorderRadius.circular(4),
-                                                    ),
-                                                    onChanged: (val) {
-                                                      setState(() {
-                                                        _rememberMe = val ?? true;
-                                                      });
-                                                    },
-                                                  ),
-                                                ),
-                                                const SizedBox(width: 8),
-                                                const Text(
-                                                  'Remember me',
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    color: Color(0xFF374151),
-                                                    fontWeight: FontWeight.w600,
-                                                  ),
-                                                ),
-                                              ],
-                                            ),
-                                            GestureDetector(
-                                              onTap: () =>
-                                                  _navigateToForgotPasswordScreen(context),
-                                              child: const Text(
-                                                'Forgot Password?',
-                                                style: TextStyle(
-                                                  fontSize: 13,
-                                                  color: Color(0xFFF36F0A),
-                                                  fontWeight: FontWeight.bold,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        _buildTermsCheckboxRow(),
-                                        const SizedBox(height: 18),
-
-                                        // Sign In CTA Button (Matching Splash Button Style)
-                                        SizedBox(
-                                          width: double.infinity,
-                                          height: 54,
-                                          child: ElevatedButton(
-                                            style: ElevatedButton.styleFrom(
-                                              backgroundColor: const Color(0xFF0F4D3A),
-                                              foregroundColor: Colors.white,
-                                              elevation: 4,
-                                              shadowColor: const Color(0xFF0F4D3A)
-                                                  .withValues(alpha: 0.35),
-                                              shape: RoundedRectangleBorder(
-                                                borderRadius: BorderRadius.circular(28),
-                                              ),
-                                            ),
-                                            onPressed: isAuthLoading ? null : _handleLogin,
-                                            child: isAuthLoading
-                                                ? const SizedBox(
-                                                    width: 22,
-                                                    height: 22,
-                                                    child: CircularProgressIndicator(
-                                                      color: Colors.white,
-                                                      strokeWidth: 2.5,
-                                                    ),
-                                                  )
-                                                : const Row(
-                                                    mainAxisAlignment:
-                                                        MainAxisAlignment.center,
-                                                    children: [
-                                                      Text(
-                                                        'Sign In',
-                                                        style: TextStyle(
-                                                          fontSize: 16.5,
-                                                          fontWeight: FontWeight.bold,
-                                                          letterSpacing: 0.5,
-                                                        ),
-                                                      ),
-                                                      SizedBox(width: 8),
-                                                      Icon(
-                                                        Icons.arrow_forward_rounded,
-                                                        size: 20,
-                                                      ),
-                                                    ],
-                                                  ),
-                                          ),
-                                        ),
-                                        const SizedBox(height: 24),
-
-                                         const SizedBox(height: 14),
-
-                                         // OR Divider Line
-                                         const Row(
-                                           children: [
-                                             Expanded(
-                                               child: Divider(
-                                                 color: Color(0xFFE7DCCF),
-                                                 thickness: 1,
-                                               ),
-                                             ),
-                                             Padding(
-                                               padding: EdgeInsets.symmetric(
-                                                   horizontal: 10),
-                                               child: Text(
-                                                 'OR',
-                                                 style: TextStyle(
-                                                   fontSize: 11,
-                                                   fontWeight: FontWeight.bold,
-                                                   color: Color(0xFF6B7280),
-                                                 ),
-                                               ),
-                                             ),
-                                             Expanded(
-                                               child: Divider(
-                                                 color: Color(0xFFE7DCCF),
-                                                 thickness: 1,
-                                               ),
-                                             ),
-                                           ],
-                                         ),
-                                         const SizedBox(height: 14),
-
-                                         // Continue as Guest Option Button
-                                         SizedBox(
-                                           width: double.infinity,
-                                           height: 50,
-                                           child: OutlinedButton.icon(
-                                             style: OutlinedButton.styleFrom(
-                                               foregroundColor: const Color(0xFF0F4D3A),
-                                               side: const BorderSide(
-                                                 color: Color(0xFF0F4D3A),
-                                                 width: 1.5,
-                                               ),
-                                               shape: RoundedRectangleBorder(
-                                                 borderRadius: BorderRadius.circular(28),
-                                               ),
-                                             ),
-                                             onPressed: isAuthLoading
-                                                 ? null
-                                                 : () async {
-                                                     final auth = Provider.of<AuthProvider>(
-                                                       context,
-                                                       listen: false,
-                                                     );
-                                                     final navigator = Navigator.of(context);
-                                                     await auth.enterGuestMode();
-                                                     if (mounted) {
-                                                       navigator.pushAndRemoveUntil(
-                                                         MaterialPageRoute(
-                                                           builder: (_) => const MainNavigationScreen(),
-                                                         ),
-                                                         (route) => false,
-                                                       );
-                                                     }
-                                                   },
-                                             icon: const Icon(
-                                               Icons.person_outline_rounded,
-                                               size: 20,
-                                             ),
-                                             label: const Text(
-                                               'Continue as Guest',
-                                               style: TextStyle(
-                                                 fontSize: 15.5,
-                                                 fontWeight: FontWeight.bold,
-                                                 letterSpacing: 0.3,
-                                               ),
-                                             ),
-                                           ),
-                                         ),
-                                        
-                                        
-                                        
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-                              ],
-                            ),
+                          ],
+                        ),
+                        child: Image.asset(
+                          'assets/images/logo.png',
+                          fit: BoxFit.contain,
+                          errorBuilder: (ctx, err, stack) => const Icon(
+                            Icons.restaurant_menu_rounded,
+                            size: 48,
+                            color: Color(0xFF0F4D3A),
                           ),
                         ),
                       ),
-                    ),
+                      const SizedBox(height: 10),
+                      RichText(
+                        textAlign: TextAlign.center,
+                        text: const TextSpan(
+                          children: [
+                            TextSpan(
+                              text: 'Flavora ',
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFFF36F0A),
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            TextSpan(
+                              text: 'Kitchen',
+                              style: TextStyle(
+                                fontSize: 19,
+                                fontWeight: FontWeight.w800,
+                                color: Color(0xFF0F4D3A),
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 14),
+
+                      // Compact White Login Card
+                      Container(
+                        width: double.infinity,
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: const Color(0xFFEDE4D6),
+                            width: 1,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.05),
+                              blurRadius: 18,
+                              offset: const Offset(0, 8),
+                            ),
+                          ],
+                        ),
+                        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 20),
+                        child: Form(
+                          key: _formKey,
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'Welcome Back',
+                                style: TextStyle(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF0F4D3A),
+                                  letterSpacing: -0.3,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              const Text(
+                                'Sign in to your staff account',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: Color(0xFF6B7280),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+
+                              _buildLabel('Email Address'),
+                              const SizedBox(height: 5),
+                              _buildTextField(
+                                controller: _emailController,
+                                hint: 'Enter your email',
+                                icon: Icons.mail_outline_rounded,
+                                keyboardType: TextInputType.emailAddress,
+                                validator: (val) {
+                                  if (val == null || val.trim().isEmpty) {
+                                    return 'Please enter email address';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 12),
+
+                              _buildLabel('Password'),
+                              const SizedBox(height: 5),
+                              _buildTextField(
+                                controller: _passwordController,
+                                hint: 'Enter your password',
+                                icon: Icons.lock_outline_rounded,
+                                obscureText: _obscurePassword,
+                                suffixIcon: IconButton(
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                    color: const Color(0xFF6B7280),
+                                    size: 18,
+                                  ),
+                                  onPressed: () {
+                                    setState(() {
+                                      _obscurePassword = !_obscurePassword;
+                                    });
+                                  },
+                                ),
+                                validator: (val) {
+                                  if (val == null || val.trim().isEmpty) {
+                                    return 'Please enter password';
+                                  }
+                                  return null;
+                                },
+                              ),
+                              const SizedBox(height: 10),
+
+                              // Remember Me & Forgot Password
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                children: [
+                                  GestureDetector(
+                                    onTap: () {
+                                      setState(() {
+                                        _rememberMe = !_rememberMe;
+                                      });
+                                    },
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        SizedBox(
+                                          width: 18,
+                                          height: 18,
+                                          child: Checkbox(
+                                            value: _rememberMe,
+                                            activeColor: const Color(0xFF0F4D3A),
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            onChanged: (val) {
+                                              setState(() {
+                                                _rememberMe = val ?? true;
+                                              });
+                                            },
+                                          ),
+                                        ),
+                                        const SizedBox(width: 6),
+                                        const Text(
+                                          'Remember me',
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            color: Color(0xFF374151),
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  GestureDetector(
+                                    onTap: () => _navigateToForgotPasswordScreen(context),
+                                    child: const Text(
+                                      'Forgot Password?',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        color: Color(0xFFF36F0A),
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 10),
+
+                              _buildTermsCheckboxRow(),
+                              const SizedBox(height: 14),
+
+                              // Primary Sign In Button
+                              SizedBox(
+                                height: 44,
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF0F4D3A),
+                                    foregroundColor: Colors.white,
+                                    elevation: 0,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: isAuthLoading ? null : _handleLogin,
+                                  child: isAuthLoading
+                                      ? const SizedBox(
+                                          width: 20,
+                                          height: 20,
+                                          child: CircularProgressIndicator(
+                                            color: Colors.white,
+                                            strokeWidth: 2.2,
+                                          ),
+                                        )
+                                      : const Text(
+                                          'Sign In',
+                                          style: TextStyle(
+                                            fontSize: 14.5,
+                                            fontWeight: FontWeight.w700,
+                                            letterSpacing: 0.2,
+                                          ),
+                                        ),
+                                ),
+                              ),
+                              const SizedBox(height: 12),
+
+                              const Row(
+                                children: [
+                                  Expanded(
+                                    child: Divider(
+                                      color: Color(0xFFE5E7EB),
+                                      thickness: 1,
+                                    ),
+                                  ),
+                                  Padding(
+                                    padding: EdgeInsets.symmetric(horizontal: 10),
+                                    child: Text(
+                                      'OR',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: Color(0xFF9CA3AF),
+                                      ),
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Divider(
+                                      color: Color(0xFFE5E7EB),
+                                      thickness: 1,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+
+                              // Guest Mode Button
+                              SizedBox(
+                                height: 42,
+                                child: OutlinedButton.icon(
+                                  style: OutlinedButton.styleFrom(
+                                    foregroundColor: const Color(0xFF0F4D3A),
+                                    side: const BorderSide(
+                                      color: Color(0xFFD1D5DB),
+                                      width: 1.2,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                  onPressed: isAuthLoading
+                                      ? null
+                                      : () async {
+                                          final auth = Provider.of<AuthProvider>(
+                                            context,
+                                            listen: false,
+                                          );
+                                          final navigator = Navigator.of(context);
+                                          await auth.enterGuestMode();
+                                          if (mounted) {
+                                            navigator.pushAndRemoveUntil(
+                                              MaterialPageRoute(
+                                                builder: (_) => const MainNavigationScreen(),
+                                              ),
+                                              (route) => false,
+                                            );
+                                          }
+                                        },
+                                  icon: const Icon(
+                                    Icons.person_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  label: const Text(
+                                    'Continue as Guest',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                );
-              },
+                ),
+              ),
             ),
           ),
         ],
@@ -653,65 +578,60 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Widget _buildTermsCheckboxRow() {
-    return Column(
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        const SizedBox(height: 12),
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: Checkbox(
-                value: _acceptedTerms,
-                activeColor: const Color(0xFF0F4D3A),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                onChanged: (val) {
-                  setState(() {
-                    _acceptedTerms = val ?? false;
-                  });
-                },
-              ),
+        SizedBox(
+          width: 20,
+          height: 20,
+          child: Checkbox(
+            value: _acceptedTerms,
+            activeColor: const Color(0xFF0F4D3A),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(4),
             ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: RichText(
-                text: TextSpan(
+            onChanged: (val) {
+              setState(() {
+                _acceptedTerms = val ?? false;
+              });
+            },
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: RichText(
+            text: TextSpan(
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: Color(0xFF4B5563),
+                fontWeight: FontWeight.w500,
+              ),
+              children: [
+                const TextSpan(text: 'I agree to '),
+                TextSpan(
+                  text: 'Terms & Conditions',
                   style: const TextStyle(
-                    fontSize: 12.5,
-                    color: Color(0xFF374151),
-                    fontWeight: FontWeight.w500,
+                    color: Color(0xFFF36F0A),
+                    fontWeight: FontWeight.w700,
+                    decoration: TextDecoration.underline,
                   ),
-                  children: [
-                    const TextSpan(text: 'I agree to '),
-                    TextSpan(
-                      text: 'Terms & Conditions',
-                      style: const TextStyle(
-                        color: Color(0xFFF36F0A),
-                        fontWeight: FontWeight.bold,
-                        decoration: TextDecoration.underline,
-                      ),
-                      recognizer: TapGestureRecognizer()
-                        ..onTap = () => _showTermsModal(context),
-                    ),
-                    const TextSpan(text: ' & '),
-                    TextSpan(
-                      text: 'Privacy Policy',
-                      style: const TextStyle(
-                        color: Color(0xFFF36F0A),
-                        fontWeight: FontWeight.bold,
-                        decoration: TextDecoration.underline,
-                      ),
-                      recognizer: TapGestureRecognizer()
-                        ..onTap = () => _showPrivacyModal(context),
-                    ),
-                  ],
+                  recognizer: TapGestureRecognizer()
+                    ..onTap = () => _showTermsModal(context),
                 ),
-              ),
+                const TextSpan(text: ' & '),
+                TextSpan(
+                  text: 'Privacy Policy',
+                  style: const TextStyle(
+                    color: Color(0xFFF36F0A),
+                    fontWeight: FontWeight.w700,
+                    decoration: TextDecoration.underline,
+                  ),
+                  recognizer: TapGestureRecognizer()
+                    ..onTap = () => _showPrivacyModal(context),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
       ],
     );
@@ -722,8 +642,8 @@ class _LoginScreenState extends State<LoginScreen> {
       label,
       style: const TextStyle(
         fontSize: 13,
-        fontWeight: FontWeight.bold,
-        color: Color(0xFF0F4D3A),
+        fontWeight: FontWeight.w700,
+        color: Color(0xFF1F2937),
       ),
     );
   }
@@ -744,8 +664,8 @@ class _LoginScreenState extends State<LoginScreen> {
       validator: validator,
       style: const TextStyle(
         fontSize: 14.5,
-        fontWeight: FontWeight.w600,
-        color: Color(0xFF1F2937),
+        fontWeight: FontWeight.w500,
+        color: Color(0xFF111827),
       ),
       decoration: InputDecoration(
         hintText: hint,
@@ -755,24 +675,24 @@ class _LoginScreenState extends State<LoginScreen> {
           fontWeight: FontWeight.normal,
         ),
         filled: true,
-        fillColor: const Color(0xFFFFFDF8),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
-        prefixIcon: Icon(icon, color: const Color(0xFF0F4D3A), size: 20),
+        fillColor: const Color(0xFFF9FAFB),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        prefixIcon: Icon(icon, color: const Color(0xFF6B7280), size: 18),
         suffixIcon: suffixIcon,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: const BorderSide(color: Color(0xFFE7DCCF)),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: const BorderSide(color: Color(0xFFE7DCCF)),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFFE5E7EB)),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
-          borderSide: const BorderSide(color: Color(0xFF0F4D3A), width: 1.8),
+          borderRadius: BorderRadius.circular(10),
+          borderSide: const BorderSide(color: Color(0xFF0F4D3A), width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(10),
           borderSide: const BorderSide(color: Color(0xFFEF4444)),
         ),
       ),
@@ -780,17 +700,16 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-// -------------------------------------------------------------------------
-// CUSTOM PAINTER FOR SOFT AMBIENT BACKGROUND GLOW (FALLBACK MATCHING SPLASH)
-// -------------------------------------------------------------------------
 class LoginBackgroundPainter extends CustomPainter {
+  const LoginBackgroundPainter();
+
   @override
   void paint(Canvas canvas, Size size) {
     final paintGreen = Paint()
       ..shader = RadialGradient(
         colors: [
-          const Color(0xFF0F4D3A).withValues(alpha: 0.08),
-          const Color(0xFFFFF8EF).withValues(alpha: 0.0),
+          const Color(0xFF0F4D3A).withValues(alpha: 0.06),
+          const Color(0xFFFDF8EE).withValues(alpha: 0.0),
         ],
       ).createShader(Rect.fromCircle(
         center: Offset(size.width * 0.15, size.height * 0.12),
@@ -805,16 +724,16 @@ class LoginBackgroundPainter extends CustomPainter {
     final paintOrange = Paint()
       ..shader = RadialGradient(
         colors: [
-          const Color(0xFFFF8A00).withValues(alpha: 0.14),
-          const Color(0xFFFFF8EF).withValues(alpha: 0.0),
+          const Color(0xFFFF8A00).withValues(alpha: 0.08),
+          const Color(0xFFFDF8EE).withValues(alpha: 0.0),
         ],
       ).createShader(Rect.fromCircle(
-        center: Offset(size.width * 0.5, size.height * 0.45),
-        radius: size.width * 0.5,
+        center: Offset(size.width * 0.85, size.height * 0.85),
+        radius: size.width * 0.55,
       ));
     canvas.drawCircle(
-      Offset(size.width * 0.5, size.height * 0.45),
-      size.width * 0.5,
+      Offset(size.width * 0.85, size.height * 0.85),
+      size.width * 0.55,
       paintOrange,
     );
   }

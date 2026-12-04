@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Utensils, Search, CheckCircle2, XCircle, Sparkles, Filter } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents } from '../../services/socket';
 
 export default function ManagerMenuPage() {
   const [searchQuery, setSearchQuery] = useState('');
@@ -33,6 +34,7 @@ export default function ManagerMenuPage() {
       } catch (e) {}
     };
     fetchMenu();
+    return subscribeSocketEvents(['menu_updated'], fetchMenu);
   }, []);
 
   const [outOfStockItems, setOutOfStockItems] = useState(() => {

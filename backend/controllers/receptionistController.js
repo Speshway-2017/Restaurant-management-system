@@ -4,7 +4,8 @@ const Waitlist = require('../models/Waitlist');
 const Guest = require('../models/Guest');
 const TableSession = require('../models/TableSession');
 const Order = require('../models/Order');
-const { notifyReservationCreated } = require('../socket');
+const { notifyReservationCreated, emitDomainEvent } = require('../socket');
+const { generateSessionToken, hashSessionToken, getSessionExpiryDate } = require('../utils/sessionToken');
 
 const defaultTablesList = [
   { number: 'T-01', name: 'T-01', section: 'Main Dining', seats: 4, status: 'Available', currentOrder: '' },
@@ -30,25 +31,70 @@ const ensureTablesSeeded = async () => {
   return tables;
 };
 
+const extractTableDigits = (val) => {
+  if (!val) return '';
+  const d = String(val).replace(/[^0-9]/g, '');
+  return d ? String(parseInt(d, 10)) : '';
+};
+
+const getActiveUnpaidOrders = async () => {
+  return await Order.find({
+    status: { $nin: ['Completed', 'Paid', 'Cancelled', 'Expired'] },
+    paymentStatus: { $nin: ['Paid', 'Completed'] },
+    payment: { $nin: ['Paid', 'Completed'] }
+  }).sort({ createdAt: -1 }).lean();
+};
+
+const findActiveOrderForTable = (tbl, activeOrders) => {
+  const targetDigits = extractTableDigits(tbl.number || tbl.name);
+  const mergedDigits = Array.isArray(tbl.mergedWith)
+    ? tbl.mergedWith.map(extractTableDigits).filter(Boolean)
+    : [];
+  return activeOrders.find((o) => {
+    const ordDigits = extractTableDigits(o.table || o.tableNumber || o.tableNum);
+    if (!ordDigits) return false;
+    if (targetDigits && ordDigits === targetDigits) return true;
+    return mergedDigits.includes(ordDigits);
+  }) || null;
+};
+
 // 1. Get Receptionist KPIs
 const getReceptionistKPIs = async (req, res) => {
   try {
     const tables = await ensureTablesSeeded();
+    const activeOrders = await getActiveUnpaidOrders();
     const waitlist = await Waitlist.find({ status: { $in: ['WAITING', 'CALLED'] } });
     const todayStr = new Date().toISOString().split('T')[0];
     const reservations = await Reservation.find({ date: todayStr, status: { $in: ['Confirmed', 'Pending', 'Checked_In'] } });
     const futureCount = await Reservation.countDocuments({ date: { $gt: todayStr }, status: { $in: ['Confirmed', 'Pending'] } });
 
+    let availableCount = 0;
+    let occupiedCount = 0;
+    let reservedCount = 0;
+    let cleaningCount = 0;
+
+    for (const t of tables) {
+      if (t.status === 'Cleaning') {
+        cleaningCount++;
+      } else if (t.status === 'Occupied' || findActiveOrderForTable(t, activeOrders)) {
+        occupiedCount++;
+      } else if (t.status === 'Reserved') {
+        reservedCount++;
+      } else {
+        availableCount++;
+      }
+    }
+
     const kpis = {
       totalTables: tables.length,
-      available: tables.filter(t => t.status === 'Available').length,
-      occupied: tables.filter(t => t.status === 'Occupied').length,
-      reserved: tables.filter(t => t.status === 'Reserved').length,
+      available: availableCount,
+      occupied: occupiedCount,
+      reserved: reservedCount,
       waiting: waitlist.length,
       upcoming: reservations.length,
       futureReservations: futureCount,
       totalActiveReservations: reservations.length + futureCount,
-      cleaning: tables.filter(t => t.status === 'Cleaning').length
+      cleaning: cleaningCount
     };
 
     res.json({ success: true, data: kpis });
@@ -62,34 +108,38 @@ const getFloorPlan = async (req, res) => {
   try {
     const tables = await ensureTablesSeeded();
     const activeSessions = await TableSession.find({ status: 'ACTIVE' });
-    const activeOrders = await Order.find({ status: { $in: ['Placed', 'Preparing', 'Cooking', 'Ready', 'Served', 'Delivered'] } });
+    const activeOrders = await getActiveUnpaidOrders();
     const todayStr = new Date().toISOString().split('T')[0];
     const todayReservations = await Reservation.find({ date: todayStr, status: { $in: ['Confirmed', 'Checked_In'] } });
 
     const mappedTables = tables.map(tbl => {
-      // 1. Resolve active session ONLY if table status is not Available/Cleaning AND has an ACTIVE session
-      const activeSession = (tbl.status !== 'Available' && tbl.status !== 'Cleaning') ? activeSessions.find(s =>
+      // 1. Resolve active session ONLY if table status is not Cleaning AND has an ACTIVE session
+      const activeSession = tbl.status !== 'Cleaning' ? activeSessions.find(s =>
         s.tableNum === tbl.number ||
         (Array.isArray(s.mergedTableNums) && s.mergedTableNums.includes(tbl.number)) ||
         (tbl.activeSessionId && s._id.toString() === tbl.activeSessionId)
       ) : null;
 
-      const resv = tbl.status === 'Reserved' ? todayReservations.find(r => r.tableNo === tbl.number) : null;
-
-      // 2. Find live order ONLY if there is an activeSession (or active session token / session ID match)
+      // 2. Find live active unpaid order for this table (works for both seated sessions and QR self-orders)
       let tblOrder = null;
-      if (activeSession) {
-        tblOrder = activeOrders.find(o => {
-          if (activeSession.sessionToken && o.sessionToken === activeSession.sessionToken) return true;
-          if (activeSession._id && o.sessionId === activeSession._id.toString()) return true;
-
-          const orderTableNum = o.table ? String(o.table).replace(/[^0-9]/g, '') : (o.tableNum ? String(o.tableNum) : '');
-          const targetTableNum = String(tbl.number).replace(/[^0-9]/g, '');
-          if (orderTableNum && targetTableNum && orderTableNum === targetTableNum) return true;
-          if (tbl.mergedWith && tbl.mergedWith.some(m => String(m).replace(/[^0-9]/g, '') === orderTableNum)) return true;
-          return false;
-        });
+      if (tbl.status !== 'Cleaning') {
+        if (activeSession) {
+          tblOrder = activeOrders.find(o => {
+            if (activeSession.sessionToken && o.sessionToken === activeSession.sessionToken) return true;
+            if (activeSession._id && o.sessionId === activeSession._id.toString()) return true;
+            return false;
+          }) || null;
+        }
+        if (!tblOrder) {
+          tblOrder = findActiveOrderForTable(tbl, activeOrders);
+        }
       }
+
+      const effectiveStatus = tbl.status === 'Cleaning'
+        ? 'Cleaning'
+        : (tblOrder ? 'Occupied' : tbl.status);
+
+      const resv = effectiveStatus === 'Reserved' ? todayReservations.find(r => r.tableNo === tbl.number) : null;
 
       return {
         _id: tbl._id,
@@ -97,7 +147,9 @@ const getFloorPlan = async (req, res) => {
         name: tbl.name,
         seats: tbl.seats,
         section: tbl.section,
-        status: tbl.status,
+        status: effectiveStatus,
+        guestName: (activeSession && activeSession.guestName) || (tblOrder && (tblOrder.customer || tblOrder.guestName)) || (resv && resv.guestName) || '',
+        phone: (activeSession && activeSession.phone) || (tblOrder && tblOrder.phone) || (resv && resv.phone) || '',
         mergedWith: tbl.mergedWith || [],
         mergeGroupId: tbl.mergeGroupId || (activeSession ? activeSession.mergeGroupId : ''),
         activeSession: activeSession || null,
@@ -146,14 +198,15 @@ const seatWalkIn = async (req, res) => {
     await TableSession.updateMany({ tableNum: { $in: allTableNums }, status: 'ACTIVE' }, { status: 'CLOSED', closedAt: new Date() });
 
     // Create ONE brand new isolated active session for the entire merged group
-    const sessionToken = `SESS-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const rawSessionToken = generateSessionToken();
     const mergeGroupId = allTableNums.length > 1 ? `MG-${Date.now()}` : '';
 
     const newSession = await TableSession.create({
       tableNum: primaryNum,
       mergedTableNums: secondaryNums,
       mergeGroupId,
-      sessionToken,
+      sessionTokenHash: hashSessionToken(rawSessionToken),
+      expiresAt: getSessionExpiryDate(),
       guestName: String(guestName || '').trim() || 'Valued Guest',
       phone: phone || '',
       partySize: Number(partySize) || 2,
@@ -425,6 +478,7 @@ const createWaitlistToken = async (req, res) => {
       await createOrUpdateGuestProfile({ name: guestName, phone, specialOccasion, notes });
     }
 
+    emitDomainEvent('waitlist_updated', { action: 'created', id: token._id });
     res.status(201).json({ success: true, data: token });
   } catch (error) {
     res.status(400).json({ success: false, message: error.message });
@@ -441,6 +495,7 @@ const callWaitlistToken = async (req, res) => {
     token.calledAt = new Date();
     await token.save();
 
+    emitDomainEvent('waitlist_updated', { action: 'called', id: token._id });
     res.json({ success: true, message: `Token ${token.tokenNum} is now CALLED!`, data: token });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -470,11 +525,13 @@ const seatWaitlistToken = async (req, res) => {
       const tables = await Table.find({ number: { $in: allTableNums } });
       const mergeGroupId = allTableNums.length > 1 ? `MG-${Date.now()}` : '';
 
+      const rawWaitlistToken = generateSessionToken();
       const newSession = await TableSession.create({
         tableNum: primaryNum,
         mergedTableNums: secondaryNums,
         mergeGroupId,
-        sessionToken: `SESS-${Date.now()}`,
+        sessionTokenHash: hashSessionToken(rawWaitlistToken),
+        expiresAt: getSessionExpiryDate(),
         guestName: String(token.guestName || '').trim() || 'Waitlist Guest',
         phone: token.phone || '',
         partySize: token.partySize || 2,
@@ -514,6 +571,7 @@ const seatWaitlistToken = async (req, res) => {
       } catch (sockErr) { }
     }
 
+    emitDomainEvent('waitlist_updated', { action: 'seated', id: token._id });
     res.json({ success: true, message: `Token ${token.tokenNum} marked as SEATED!`, data: token });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -525,6 +583,7 @@ const updateWaitlistStatus = async (req, res) => {
     const { id } = req.params;
     const { status } = req.body; // NO_SHOW, EXPIRED, CANCELLED
     const token = await Waitlist.findByIdAndUpdate(id, { status }, { new: true });
+    emitDomainEvent('waitlist_updated', { action: 'status', id, status });
     res.json({ success: true, data: token });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -595,9 +654,11 @@ const checkInReservation = async (req, res) => {
       const primaryNum = String(tableNo).trim();
       let activeSession = await TableSession.findOne({ tableNum: primaryNum, status: 'ACTIVE' });
       if (!activeSession) {
+        const rawResvToken = generateSessionToken();
         activeSession = await TableSession.create({
           tableNum: primaryNum,
-          sessionToken: `SESS-${Date.now()}`,
+          sessionTokenHash: hashSessionToken(rawResvToken),
+          expiresAt: getSessionExpiryDate(),
           guestName: resv.guestName || 'Reserved Guest',
           phone: resv.phone || '',
           partySize: resv.guests || 2,
@@ -621,6 +682,8 @@ const checkInReservation = async (req, res) => {
       });
     }
 
+    emitDomainEvent('reservation_updated', { action: 'checked_in', id: resv._id });
+    emitDomainEvent('table_updated', { tableNumber: resv.tableNo, status: 'Reserved' });
     res.json({ success: true, message: `Reservation ${resv.bookingId} checked in!`, data: resv });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -635,6 +698,8 @@ const updateReservationStatus = async (req, res) => {
     if (tableNo) updatePayload.tableNo = tableNo;
 
     const resv = await Reservation.findByIdAndUpdate(id, updatePayload, { new: true });
+    emitDomainEvent('reservation_updated', { action: 'status', id, status });
+    if (tableNo) emitDomainEvent('table_updated', { tableNumber: tableNo });
     res.json({ success: true, data: resv });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
@@ -816,10 +881,11 @@ const getActiveTableSession = async (req, res) => {
 
     // 5. IF NO ACTIVE SESSION EXISTS AT ALL (Fresh QR scan):
     // If table is Reserved, populate session with reserved diner details; otherwise start fresh walk-in session
-    const sessionToken = `SESS-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`;
+    const rawFreshToken = generateSessionToken();
     const freshSession = await TableSession.create({
       tableNum: formattedNum,
-      sessionToken,
+      sessionTokenHash: hashSessionToken(rawFreshToken),
+      expiresAt: getSessionExpiryDate(),
       guestName: reservedGuestName,
       phone: activeResv?.phone || table?.phone || '',
       partySize: activeResv?.guests || table?.seats || 2,
@@ -837,7 +903,7 @@ const getActiveTableSession = async (req, res) => {
         _id: freshSession._id,
         tableNum: freshSession.tableNum,
         mergedTableNums: [],
-        sessionToken: freshSession.sessionToken,
+        sessionToken: rawFreshToken,
         guestName: freshSession.guestName || reservedGuestName || '',
         phone: freshSession.phone,
         partySize: freshSession.partySize,
@@ -892,6 +958,8 @@ const vacateTable = async (req, res) => {
       { status: 'Available', activeSessionId: null, currentOrder: '', mergedWith: [], mergeGroupId: '' }
     );
 
+    emitDomainEvent('table_updated', { tableNumber: table.number, status: 'Available' });
+    emitDomainEvent('table_session_updated', { tableNumber: table.number, status: 'CLOSED' });
     res.json({ success: true, message: `Table ${table.number} vacated and set to Available!` });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

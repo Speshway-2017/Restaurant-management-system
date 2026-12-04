@@ -1,20 +1,74 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
 class ApiConstants {
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  // Backend Base URL â€” single source of truth across Web and Mobile.
-  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-  static String _overrideBaseUrl = '';
+  // ─────────────────────────────────────────────────────────────────────────
+  // Backend Base URL — single source of truth across Web and Mobile.
+  // ─────────────────────────────────────────────────────────────────────────
+  static const bool isProduction = kReleaseMode;
+  static const String productionBaseUrl = 'https://restaurant.speshway.site/api';
+
+  static String _overrideBaseUrl =
+      const String.fromEnvironment('API_BASE_URL', defaultValue: '');
+  static String _resolvedDebugBaseUrl = '';
 
   static String get baseUrl {
     if (_overrideBaseUrl.isNotEmpty) return _overrideBaseUrl;
+    if (isProduction) return productionBaseUrl;
     if (kIsWeb) {
       final host = Uri.base.host.isNotEmpty ? Uri.base.host : 'localhost';
       if (host == 'localhost' || host == '127.0.0.1' || host.startsWith('192.168.') || host.startsWith('10.')) {
         return 'http://$host:5000/api';
       }
     }
-    return 'https://restaurant.speshway.site/api';
+    if (kDebugMode && _resolvedDebugBaseUrl.isNotEmpty) {
+      return _resolvedDebugBaseUrl;
+    }
+    return productionBaseUrl;
+  }
+
+  /// In debug mode (when isProduction is false), automatically pick the first reachable backend:
+  /// local USB (`127.0.0.1:5000`), emulator (`10.0.2.2:5000`), or live HTTPS server.
+  /// Always falls back to `https://restaurant.speshway.site/api` if local is unreachable.
+  static Future<String> ensureDebugBaseUrl({bool force = false}) async {
+    if (isProduction || !kDebugMode || _overrideBaseUrl.isNotEmpty || kIsWeb) {
+      return baseUrl;
+    }
+    if (!force && _resolvedDebugBaseUrl.isNotEmpty) {
+      return _resolvedDebugBaseUrl;
+    }
+    final probeDio = Dio(
+      BaseOptions(
+        connectTimeout: const Duration(milliseconds: 1500),
+        receiveTimeout: const Duration(milliseconds: 1500),
+      ),
+    );
+    for (final candidate in const [
+      'http://127.0.0.1:5000/api',
+      'http://10.0.2.2:5000/api',
+      'http://192.168.1.68:5000/api',
+      'https://restaurant.speshway.site/api',
+    ]) {
+      try {
+        final res = await probeDio.get('$candidate/health');
+        if (res.statusCode == 200) {
+          _resolvedDebugBaseUrl = candidate;
+          return candidate;
+        }
+      } on DioException catch (e) {
+        if (e.response?.statusCode == 404) {
+          try {
+            final settingsRes = await probeDio.get('$candidate/settings');
+            if (settingsRes.statusCode == 200) {
+              _resolvedDebugBaseUrl = candidate;
+              return candidate;
+            }
+          } catch (_) {}
+        }
+      } catch (_) {}
+    }
+    _resolvedDebugBaseUrl = 'https://restaurant.speshway.site/api';
+    return _resolvedDebugBaseUrl;
   }
 
   static set baseUrl(String val) {
@@ -57,6 +111,7 @@ class ApiConstants {
       '/orders/assistance/$id/status';
 
   // Settings & Health Endpoint
+  static const String health = '/health';
   static const String getSettings = '/settings';
   static const String healthCheck = '/settings';
 
@@ -66,4 +121,8 @@ class ApiConstants {
   static const String staffMyStatus = '/staff-attendance/my-status';
   static const String staffAttendanceCurrent = '/staff-attendance/current';
   static const String staffAttendanceHistory = '/staff-attendance/history';
+
+  // Account Deletion Endpoints
+  static const String accountDeletionRequest = '/account-deletion/request';
+  static const String accountDeletionMyStatus = '/account-deletion/my-status';
 }

@@ -1,11 +1,9 @@
 const User = require('../models/User');
-const authService = require('../services/authService');
+const { recordAudit } = require('../utils/audit');
+const { emitDomainEvent } = require('../socket');
 
 const getStaff = async (req, res) => {
   try {
-    // Ensure default manager accounts exist in DB
-    await authService.ensureDefaultUsersExist();
-
     const { role, includeAll } = req.query;
 
     let query = {};
@@ -95,6 +93,10 @@ const createStaff = async (req, res) => {
   try {
     const data = { ...req.body };
     const role = data.role || 'Manager';
+    const requesterRole = (req.user?.role || '').trim().toLowerCase();
+    if (String(role).toLowerCase().includes('admin') && requesterRole !== 'admin') {
+      return res.status(403).json({ message: 'Only Admin can create Admin accounts.' });
+    }
 
     if (!data.email) {
       return res.status(400).json({ message: 'Email address is required' });
@@ -155,6 +157,8 @@ const createStaff = async (req, res) => {
     }
 
     const member = await User.create(data);
+    await recordAudit(req, { action: 'STAFF_CREATED', resource: 'User', resourceId: member._id.toString(), details: { role: member.role, empId: member.empId } });
+    emitDomainEvent('staff_updated', { action: 'created', id: member._id });
     res.status(201).json(member);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -214,10 +218,12 @@ const updateStaff = async (req, res) => {
 
     Object.assign(member, req.body);
     await member.save();
+    await recordAudit(req, { action: 'STAFF_UPDATED', resource: 'User', resourceId: member._id.toString(), details: { role: member.role, status: member.status } });
 
     const obj = member.toObject();
     obj.id = obj._id;
     obj.shift = obj.scheduledShift || obj.shift || '09:00 AM – 06:00 PM';
+    emitDomainEvent('staff_updated', { action: 'updated', id: member._id });
     res.json(obj);
   } catch (error) {
     res.status(400).json({ message: error.message });
@@ -227,6 +233,8 @@ const updateStaff = async (req, res) => {
 const deleteStaff = async (req, res) => {
   try {
     await User.findByIdAndDelete(req.params.id);
+    await recordAudit(req, { action: 'STAFF_DELETED', resource: 'User', resourceId: req.params.id });
+    emitDomainEvent('staff_updated', { action: 'deleted', id: req.params.id });
     res.json({ message: 'Staff member removed successfully' });
   } catch (error) {
     res.status(500).json({ message: error.message });

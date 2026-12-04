@@ -5,6 +5,7 @@ import {
   ArrowLeft, Save, Camera, Sparkles, Image as ImageIcon, UploadCloud, Link2
 } from 'lucide-react';
 import { api } from '../../services/api';
+import { subscribeSocketEvents } from '../../services/socket';
 
 export default function AdminMenuPage() {
   const [viewMode, setViewMode] = useState('list'); // 'list' or 'form'
@@ -158,6 +159,7 @@ export default function AdminMenuPage() {
 
   useEffect(() => {
     fetchMenu();
+    return subscribeSocketEvents(['menu_updated'], fetchMenu);
   }, []);
 
   const [dishFormData, setDishFormData] = useState({
@@ -626,27 +628,19 @@ export default function AdminMenuPage() {
       showToast('⚠️ Please drop a valid image file (PNG, JPG, WEBP).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      if (evt.target?.result) {
-        const localDataUrl = evt.target.result;
-        setComboFormData(prev => ({ ...prev, img: localDataUrl }));
-        setIsUploadingImage(true);
-        showToast('Uploading dropped photo to Cloudinary...');
-        try {
-          const res = await api.uploadImage(localDataUrl, 'combos');
-          if (res && res.url) {
-            setComboFormData(prev => ({ ...prev, img: res.url }));
-            showToast('✓ Photo saved to Cloudinary CDN!');
-          }
-        } catch (err) {
-          console.warn('Cloudinary drop upload error:', err.message);
-        } finally {
-          setIsUploadingImage(false);
-        }
+    setIsUploadingImage(true);
+    showToast('Uploading dropped photo to Cloudinary...');
+    try {
+      const res = await api.uploadImage(file);
+      if (res && res.url) {
+        setComboFormData(prev => ({ ...prev, img: res.url }));
+        showToast('✓ Photo saved to Cloudinary CDN!');
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      showToast(`⚠️ Upload failed: ${err.message}`);
+    } finally {
+      setIsUploadingImage(false);
+    }
   };
 
   const handleDishFileDrop = async (file) => {
@@ -654,27 +648,19 @@ export default function AdminMenuPage() {
       showToast('⚠️ Please drop a valid image file (PNG, JPG, WEBP).');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = async (evt) => {
-      if (evt.target?.result) {
-        const localDataUrl = evt.target.result;
-        setDishFormData(prev => ({ ...prev, img: localDataUrl }));
-        setIsUploadingImage(true);
-        showToast('Uploading dropped photo to Cloudinary...');
-        try {
-          const res = await api.uploadImage(localDataUrl, 'dishes');
-          if (res && res.url) {
-            setDishFormData(prev => ({ ...prev, img: res.url }));
-            showToast('✓ Photo saved to Cloudinary CDN!');
-          }
-        } catch (err) {
-          console.warn('Cloudinary drop upload error:', err.message);
-        } finally {
-          setIsUploadingImage(false);
-        }
+    setIsUploadingImage(true);
+    showToast('Uploading dropped photo to Cloudinary...');
+    try {
+      const res = await api.uploadImage(file);
+      if (res && res.url) {
+        setDishFormData(prev => ({ ...prev, img: res.url }));
+        showToast('✓ Photo saved to Cloudinary CDN!');
       }
-    };
-    reader.readAsDataURL(file);
+    } catch (err) {
+      showToast(`⚠️ Upload failed: ${err.message}`);
+    } finally {
+      setIsUploadingImage(false);
+    }
   };
 
   const handleImageFileUpload = (e) => {
@@ -1409,25 +1395,7 @@ export default function AdminMenuPage() {
                         onChange={(e) => {
                           const file = e.target.files?.[0];
                           if (file) {
-                            const reader = new FileReader();
-                            reader.onload = async (evt) => {
-                              if (evt.target?.result) {
-                                const localDataUrl = evt.target.result;
-                                setComboFormData(prev => ({ ...prev, img: localDataUrl }));
-                                setIsUploadingImage(true);
-                                showToast('Uploading photo to Cloudinary...');
-                                try {
-                                  const res = await api.uploadImage(localDataUrl, 'combos');
-                                  if (res && res.url) {
-                                    setComboFormData(prev => ({ ...prev, img: res.url }));
-                                    showToast('Photo saved to Cloudinary CDN!');
-                                  }
-                                } catch (err) { } finally {
-                                  setIsUploadingImage(false);
-                                }
-                              }
-                            };
-                            reader.readAsDataURL(file);
+                            handleComboFileDrop(file);
                           }
                         }}
                         style={{ display: 'none' }}
