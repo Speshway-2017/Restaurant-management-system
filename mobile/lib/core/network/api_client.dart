@@ -124,6 +124,15 @@ class ApiClient {
       if (e.type == DioExceptionType.connectionError) {
         return 'Server unreachable at ${ApiConstants.baseUrl}.';
       }
+      if (e.type == DioExceptionType.badResponse) {
+        final code = e.response?.statusCode;
+        if (code == 401) return 'Invalid email or password.';
+        if (code == 429) return 'Too many requests. Please wait a moment and try again.';
+        if (code == 530 || code == 502 || code == 503 || code == 504) {
+          return 'Server is currently unreachable (HTTP $code). Please check that the backend is running.';
+        }
+        return 'Request failed${code != null ? ' (HTTP $code)' : ''}. Please try again.';
+      }
       return e.message ?? 'Network error';
     }
     return e.toString().replaceAll('Exception: ', '');

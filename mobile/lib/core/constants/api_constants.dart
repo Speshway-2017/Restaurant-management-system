@@ -5,7 +5,7 @@ class ApiConstants {
   // ─────────────────────────────────────────────────────────────────────────
   // Backend Base URL — single source of truth across Web and Mobile.
   // ─────────────────────────────────────────────────────────────────────────
-  static const bool isProduction = true;
+  static const bool isProduction = kReleaseMode;
   static const String productionBaseUrl = 'https://restaurant.speshway.site/api';
 
   static String _overrideBaseUrl =
@@ -46,6 +46,7 @@ class ApiConstants {
     for (final candidate in const [
       'http://127.0.0.1:5000/api',
       'http://10.0.2.2:5000/api',
+      'http://192.168.1.68:5000/api',
       'https://restaurant.speshway.site/api',
     ]) {
       try {
