@@ -35,8 +35,18 @@ const connectDB = async () => {
   try {
     const conn = await mongoose.connect(process.env.MONGODB_URI);
     console.log(`✅ MongoDB Connected Successfully`);
-    // Run password migration
+    // Run password migration & ensure verification waiter exists
     migrateExistingPasswordsToBcrypt();
+    if (process.env.NODE_ENV !== 'test') {
+      const { ensureSeededWaiter } = require('../scripts/seedWaiter');
+      ensureSeededWaiter().catch((err) => {
+        console.warn('Verification waiter seed warning:', err.message);
+      });
+    }
+    const { ensureSeededWaiter } = require('../scripts/seedWaiter');
+    ensureSeededWaiter().catch((err) => {
+      console.warn('Seeded waiter check failed:', err.message);
+    });
   } catch (error) {
     console.error(`MongoDB Connection Error: ${error.message}`);
     process.exit(1);
