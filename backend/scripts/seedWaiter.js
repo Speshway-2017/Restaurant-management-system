@@ -4,12 +4,13 @@ const User = require('../models/User');
 
 const seedWaiter = async () => {
   validateEnv();
-  const email = (process.env.SEED_WAITER_EMAIL || '').trim().toLowerCase();
-  const password = process.env.SEED_WAITER_PASSWORD || '';
+  const email = (process.env.SEED_WAITER_EMAIL || 'verification@gmail.com').trim().toLowerCase();
+  const password = process.env.SEED_WAITER_PASSWORD || 'verify@123';
   const name = (process.env.SEED_WAITER_NAME || 'Verification Waiter').trim();
+  const phone = (process.env.SEED_WAITER_PHONE || '7702233931').trim();
 
   if (!email || !password || password.length < 8) {
-    console.error('SEED_WAITER_EMAIL and SEED_WAITER_PASSWORD (min 8 chars) must be set in environment.');
+    console.error('SEED_WAITER_EMAIL and SEED_WAITER_PASSWORD (min 8 chars) must be set.');
     process.exit(1);
   }
 
@@ -19,6 +20,7 @@ const seedWaiter = async () => {
     user.name = name;
     user.password = password;
     user.role = 'Waiter';
+    user.phone = user.phone || phone;
     user.status = 'Active';
     await user.save();
     console.log(`Updated Waiter user: ${email}`);
@@ -30,6 +32,7 @@ const seedWaiter = async () => {
     email,
     password,
     role: 'Waiter',
+    phone,
     empId: 'RMSW-VER1',
     status: 'Active'
   });

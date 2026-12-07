@@ -5,7 +5,7 @@ class ApiConstants {
   // ─────────────────────────────────────────────────────────────────────────
   // Backend Base URL — single source of truth across Web and Mobile.
   // ─────────────────────────────────────────────────────────────────────────
-  static const bool isProduction = kReleaseMode;
+  static const bool isProduction = true;
   static const String productionBaseUrl = 'https://restaurant.speshway.site/api';
 
   static String _overrideBaseUrl =
@@ -46,13 +46,14 @@ class ApiConstants {
     for (final candidate in const [
       'http://127.0.0.1:5000/api',
       'http://10.0.2.2:5000/api',
-      'http://192.168.1.68:5000/api',
+      'http://192.168.88.6:5000/api',
       'https://restaurant.speshway.site/api',
     ]) {
       try {
         final res = await probeDio.get('$candidate/health');
         if (res.statusCode == 200) {
           _resolvedDebugBaseUrl = candidate;
+          debugPrint('[ApiConstants] Using debug baseUrl: $candidate');
           return candidate;
         }
       } on DioException catch (e) {
@@ -61,6 +62,7 @@ class ApiConstants {
             final settingsRes = await probeDio.get('$candidate/settings');
             if (settingsRes.statusCode == 200) {
               _resolvedDebugBaseUrl = candidate;
+              debugPrint('[ApiConstants] Using debug baseUrl: $candidate');
               return candidate;
             }
           } catch (_) {}
